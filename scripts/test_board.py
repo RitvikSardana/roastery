@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -431,3 +432,4 @@ if __name__ == "__main__":
 		fn()
 		print(f"ok  {name}")
 	print(f"{len(tests)} passed")
+	shutil.rmtree(TMP, ignore_errors=True)
