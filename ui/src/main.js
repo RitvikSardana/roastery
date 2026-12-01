@@ -9,6 +9,7 @@ const router = createRouter({
 	history: createWebHistory(),
 	routes: [
 		{ path: "/", name: "Hub", component: () => import("./pages/Hub.vue") },
+		{ path: "/rules", name: "Rules", component: () => import("./pages/Rules.vue") },
 		{ path: "/f/:fid", name: "Board", component: () => import("./pages/Board.vue"), props: true, meta: { scroll: false } },
 		{ path: "/:rest(.*)", redirect: "/" },
 	],

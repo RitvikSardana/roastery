@@ -1743,7 +1743,7 @@ def run(a):
 	elif a.cmd == "rule":
 		if a.seed:
 			for text in SEED_RULES:
-				change_rule("add", text=text, by="factory")
+				change_rule("add", text=text, by="user")  # they are the owner's own rules
 		elif a.add:
 			print(f"saved {change_rule('add', text=a.add, scope=a.scope, by='factory')['id']}: it is on the hub's Rules page")
 		elif a.remove:

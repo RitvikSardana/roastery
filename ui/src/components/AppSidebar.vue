@@ -12,6 +12,7 @@
 
 			<div class="mt-3 flex flex-none flex-col gap-0.5">
 				<SidebarItem label="All features" icon="lucide-layout-grid" route="/" :active="route.path === '/'" />
+				<SidebarItem label="Rules" icon="lucide-book-check" route="/rules" :active="route.path === '/rules'" />
 			</div>
 
 			<div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto [&>*]:shrink-0">

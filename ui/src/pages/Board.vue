@@ -5,6 +5,7 @@
 			<div class="flex items-center gap-2">
 				<Button v-if="data?.final_plan || data?.plan" icon="lucide-scroll-text" aria-label="Plan" variant="ghost" @click="planOpen = true" />
 				<Button icon="lucide-chart-column" aria-label="Agent stats" variant="ghost" @click="statsOpen = true" />
+				<Button icon="lucide-list-checks" aria-label="Decisions" variant="ghost" @click="notesOpen = true" />
 				<Button v-if="preview" icon="lucide-monitor-play" aria-label="Open preview site" variant="ghost" @click="openUrl(preview.url)" />
 				<Button v-if="canReady" icon="lucide-git-pull-request-arrow" :aria-label="createLabel" variant="solid" @click="readyOpen = true" />
 			</div>
@@ -27,6 +28,7 @@
 		<div v-if="data" class="flex flex-none items-center gap-3">
 			<Button v-if="data.final_plan || data.plan" label="Plan" icon-left="lucide-scroll-text" variant="subtle" size="sm" @click="planOpen = true" />
 			<Button label="Stats" icon-left="lucide-chart-column" variant="subtle" size="sm" @click="statsOpen = true" />
+			<Button :label="parked ? `Decisions · ${parked}` : 'Decisions'" :title="parked ? `${parked} parked for later` : ''" icon-left="lucide-list-checks" variant="subtle" size="sm" @click="notesOpen = true" />
 			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" :title="preview.url" @click="openUrl(preview.url)" />
 			<Dropdown
 				v-if="reviewLinks.length"
@@ -218,6 +220,7 @@
 		</Transition>
 	</Teleport>
 	<StatsDialog v-model:open="statsOpen" :fid="fid" :cards="data?.cards || []" />
+	<DecisionsDialog v-model:open="notesOpen" :fid="fid" :notes="data?.notes" @changed="poll.reload" />
 	<Dialog v-model:open="planOpen" size="3xl" title="Plan" :description="data?.final_plan ? 'The plan the cards come from' : 'Your plan, as you shared it'">
 		<PlanDocs :final-plan="data?.final_plan" :plan="data?.plan" />
 	</Dialog>
@@ -248,6 +251,7 @@ import {
 
 import BoardCard from "../components/BoardCard.vue";
 import CardPanel from "../components/CardPanel.vue";
+import DecisionsDialog from "../components/DecisionsDialog.vue";
 import Interview from "../components/Interview.vue";
 import PlanDocs from "../components/PlanDocs.vue";
 import SharePlan from "../components/SharePlan.vue";
@@ -416,6 +420,8 @@ async function permit(allow) {
 	permitting.value = null;
 }
 const statsOpen = ref(false);
+const notesOpen = ref(false);
+const parked = computed(() => (data.value?.notes || []).filter((n) => n.kind === "parked").length);
 const planOpen = ref(false);
 const readingPlan = computed(
 	() => !!data.value?.plan && !data.value.final_plan && data.value.live && (data.value.interview || []).every((q) => q.a !== undefined),
