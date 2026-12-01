@@ -1648,12 +1648,8 @@ class Handler(BaseHTTPRequestHandler):
 					chat.append(row)
 					# its own session answers it: start that one (or carry it on) when none is live
 					who = session_of(data, kind, pr)
-					if who and not live(root, data, who):
+					if not live(root, data, who):
 						revive(root, data, who)
-					# nobody is watching this board (an older feature, its session closed): open one to answer
-					last = data.get("chat_session", {}).get("at")
-					if not who and not watched(root) and (not last or (datetime.now().astimezone() - parse(last)).total_seconds() > 1800):
-						data["chat_session"] = start_session(root, data, f"/ritvik-factory The user wrote in a PR's chat on the board at {root}. Start its watcher in the background (board.py watch --board {root}) and answer what it reports, as the skill's PR chat section says.")
 					touch(data)
 					return self.reply(200, {"message": row})
 				if m.group(2) == "pr-step":  # a tick on a checklist; the watcher tells the session once all are done
