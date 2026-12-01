@@ -265,7 +265,7 @@ def changed_files(repo, branch, base, stacked=False, every=15):
 		sha = git("rev-parse", "-q", "--verify", f"refs/heads/{branch}").stdout.strip()
 		if sha and sha != c["sha"]:
 			# the remote's base is the fresh one; a stacked PR's base is the branch below it, freshest here
-			refs = [f"upstream/{base}", f"origin/{base}", base]
+			refs = [f"upstream/{base}", f"origin/{base}", f"fork/{base}", base]
 			for ref in reversed(refs) if stacked else refs:
 				r = git("diff", "--name-only", "-z", f"{ref}...{sha}")
 				if r.returncode == 0:
