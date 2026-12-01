@@ -24,6 +24,13 @@ Orchestrator:
                     # any other pass, or --state, clears it
   board.py pr       --board B --key pr1 --say "Done: retitled it"   # replies in that PR's chat, answering the user's open messages
   board.py hub      [--forget B] [--scan ~]              # list every feature on this machine; --scan registers old <repo>/.factory/* boards
+  board.py rule     --add "text" [--scope helpdesk] | --list [--scope helpdesk,crm] | --remove r3 | --seed
+                    # the user's standing rules (rules.json next to the hub file, the hub's Rules page). --list prints the
+                    # ones for every app plus the named apps. --seed adds the starter rules once; the owner runs it, one time
+  board.py note     --board B --kind decision|parked --text "..." [--ref pr2] | --list | --remove n3
+                    # what the user decided, and what they parked for later, on this feature (the board's Decisions button)
+  board.py components --bench <bench> --app helpdesk [--out FILE]   # writes <bench>/.factory/components/<app>.md: the app's own
+                    # Vue components with their props; a refresh keeps the "For" column
 Agents (each agent: `start` when it begins, exactly ONE `tag` when it ends):
   board.py start    --board B --id bell --agent build:bell
   board.py tag      --board B --id bell --agent build:bell --tag "built, 6 tests green" [--column Review]
@@ -207,6 +214,132 @@ def register(path, feature, project):
 def hub_rows():
 	with locked_json(HUB, lambda: {"features": []}, write=False) as hub:
 		return list(hub["features"])
+
+
+# ---- rules, notes, component index ------------------------------------------------------------------------
+
+RULES = os.path.join(os.path.dirname(HUB), "rules.json")  # the user's standing rules, edited on the hub's Rules page
+NOTE_KINDS = ("decision", "parked")
+SEED_RULES = [
+	"A heading never ends with a question mark.",
+	"A `feat:` PR to frappe/frappe needs a docs.frappe.io link in its description, or `no-docs` at the end of the description. Ask the user which.",
+	"Title a PR `fix:` when it corrects existing behaviour and `feat:` only for a new capability.",
+	"PR descriptions carry desktop screenshots only. No phone screenshots unless the user asks.",
+	"A boolean setting is a toggle (Switch) at the top of its form, not a checkbox. Turning it off asks for confirmation when it stops something working.",
+	"Info and warnings inside a form use the frappe-ui banner/alert, with rounded corners.",
+]
+
+
+def edit_rows(rows, prefix, action, id=None, **fields):
+	"""Add, edit or remove one row of a list of rules or notes, in place. A field left None stays as it is."""
+	fields = {k: v for k, v in fields.items() if v is not None}
+	if "text" in fields:
+		fields["text"] = str(fields["text"]).strip()[:2000]
+		if not fields["text"]:
+			raise LookupError("write the text")
+	if action == "add":
+		if "text" not in fields:
+			raise LookupError("write the text")
+		row = {"id": f"{prefix}{max([int(r['id'][len(prefix):]) for r in rows] or [0]) + 1}", **fields, "at": now()}
+		rows.append(row)
+		return row
+	row = next((r for r in rows if r["id"] == id), None)
+	if row is None:
+		raise LookupError(f"no {id!r}; ids: {', '.join(r['id'] for r in rows) or 'none'}")
+	if action == "remove":
+		rows.remove(row)
+	elif action == "edit":
+		row.update(fields)
+	else:
+		raise LookupError(f"unknown action {action!r}; use add, edit or remove")
+	return row
+
+
+def rules_for(apps=None):
+	"""Every rule, or the ones that apply to these apps: scope "all" plus each app's own."""
+	with locked_json(RULES, list, write=False) as rows:
+		return [r for r in rows if apps is None or r["scope"] in ("all", *apps)]
+
+
+def change_rule(action, id=None, text=None, scope=None, by=None):
+	if scope is not None:
+		scope = str(scope).strip().lower() or "all"
+		if not re.fullmatch(r"[a-z0-9_-]{1,60}", scope):
+			raise LookupError("a scope is `all` or one app's name, like helpdesk")
+	with locked_json(RULES, list) as rows:
+		if action != "add":
+			return edit_rows(rows, "r", action, id, text=text, scope=scope)
+		same = next((r for r in rows if r["text"] == str(text or "").strip()), None)  # saving a rule twice keeps one
+		return same or edit_rows(rows, "r", "add", text=text, scope=scope or "all", by=by)
+
+
+def change_note(data, action, id=None, kind=None, text=None, ref=None, by=None):
+	if kind is not None and kind not in NOTE_KINDS:
+		raise LookupError(f"unknown kind {kind!r}; use {' or '.join(NOTE_KINDS)}")
+	if action == "add" and not kind:
+		raise LookupError(f"pass --kind {'|'.join(NOTE_KINDS)}")
+	row = edit_rows(data.setdefault("notes", []), "n", action, id, kind=kind, text=text, ref=ref or None, by=by if action == "add" else None)
+	touch(data)
+	return row
+
+
+def vue_props(src, folder=None):
+	"""A Vue file's prop names, by regex: defineProps({..}), ([..]), <{..}>, <Name> declared in the file or in the
+	relative module it imports Name from, or props: {..}. Props a type inherits are not followed."""
+	strip = lambda text: re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+	src = strip(src)
+	named = re.search(r"defineProps\s*<\s*(\w+)", src)
+	if named:
+		decl = r"\b(?:interface|type)\s+%s\b[^{]*" % named.group(1)
+		origin = re.search(r"import[^;]*\b%s\b[^;]*?from\s*['\"](\.[^'\"]+)" % named.group(1), src)
+		file = next((f for f in ((os.path.join(folder, origin.group(1) + ext)) for ext in ("", ".ts", "/index.ts")) if os.path.isfile(f)), None) if origin and folder else None
+		if not re.search(decl, src) and file:
+			src = strip(open(file, errors="replace").read())
+		m = re.search(decl, src)
+	else:
+		m = re.search(r"defineProps\s*[<(]\s*|\bprops:\s*", src)
+	body = src[m.end():] if m else ""
+	if body[:1] == "[":
+		return re.findall(r"""['"](\w+)['"]""", body[: body.find("]")])
+	if body[:1] != "{":
+		return []
+	flat, depth = "", 0  # the text at the first level only: nested types and defaults have keys of their own
+	for ch in body:
+		depth += ch in "{[("
+		flat += ch if depth == 1 else ""
+		depth -= ch in "}])"
+		if depth == 0:
+			break
+	return re.findall(r"""(?:^|[{,;\n])\s*['"]?(\w+)['"]?\??\s*:""", flat)
+
+
+def component_index(bench, app, out=None):
+	"""Write the index of an app's own Vue components (path, what it is for, props), for agents to reuse them."""
+	bench = os.path.abspath(os.path.expanduser(bench))
+	root = os.path.join(bench, "apps", app)
+	if not os.path.isdir(root):
+		raise LookupError(f"no app at {root}")
+	out = out or os.path.join(bench, ".factory", "components", f"{app}.md")
+	old = {}  # a refresh keeps what someone wrote in "For"
+	if os.path.exists(out):
+		old = dict(re.findall(r"^\| `(.+?)` \| (.*?) \| .*\|$", open(out).read(), re.M))
+	rows = []
+	# a frontend is <app>/<name>/src/components (helpdesk: desk, frappe: ui); a frappe-ui checkout in the app is not its own
+	for top in sorted(glob.glob(os.path.join(root, "*", "src", "components"))):
+		if os.path.basename(os.path.dirname(os.path.dirname(top))) in ("frappe-ui", "node_modules"):
+			continue
+		for dirpath, dirs, files in os.walk(top):
+			dirs[:] = sorted(d for d in dirs if d != "node_modules")
+			for name in sorted(f for f in files if f.endswith(".vue")):
+				src = open(os.path.join(dirpath, name), errors="replace").read()
+				rel = os.path.relpath(os.path.join(dirpath, name), root)
+				lead = re.match(r"\s*<!--(.*?)-->", src, re.S)  # a comment that opens the file says what it is
+				what = old.get(rel) or (" ".join(lead.group(1).split()).replace("|", "/")[:140] if lead else "")
+				rows.append(f"| `{rel}` | {what} | {', '.join(dict.fromkeys(vue_props(src, dirpath)))} |")
+	os.makedirs(os.path.dirname(out), exist_ok=True)
+	with open(out, "w") as f:
+		f.write(f"# {app}: its own components\n\nUse one of these before a frappe-ui component, and that before a new one. `board.py components` refreshes this file and keeps the For column.\n\n| Component | For | Props |\n|---|---|---|\n" + "\n".join(rows) + "\n")
+	return out, len(rows)
 
 
 def threads(cards):
@@ -902,6 +1035,8 @@ class Handler(BaseHTTPRequestHandler):
 		try:
 			if path == "/api/benches":
 				return self.reply(200, {"benches": benches_detail()})
+			if path == "/api/rules":
+				return self.reply(200, {"rules": rules_for()})
 			if path == "/api/hub":
 				return self.reply(200, {"features": [summary(r) for r in hub_rows()], "now": now()})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)", path)
@@ -930,7 +1065,7 @@ class Handler(BaseHTTPRequestHandler):
 			if m:
 				query = urlparse(self.path).query
 				return self.preview(m.group(1), m.group(2), "retry" in query, "current" in query)
-			if path == "/" or re.fullmatch(r"/f/[a-z0-9-]+/?", path):
+			if path in ("/", "/rules") or re.fullmatch(r"/f/[a-z0-9-]+/?", path):
 				return self.file(os.path.join(DIST, "index.html"))  # the app routes / and /f/<fid> itself
 			return self.reply(404, {"error": "not found"})
 		except LookupError as e:
@@ -950,7 +1085,14 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"fid": new_feature(feature, str(body.get("bench", "")), [str(a) for a in (body.get("apps") or ([body["app"]] if body.get("app") else [])) if a])})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(comment|move|ready|pr-ready|pr-chat|pr-stop|answer|plan|resume|discuss|nudge|permit)", urlparse(self.path).path)
+		if urlparse(self.path).path == "/api/rules":  # the Rules page: add, edit or remove one
+			try:
+				body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")
+				change_rule(str(body.get("action", "")), body.get("id"), body.get("text"), body.get("scope"), "user")
+				return self.reply(200, {"rules": rules_for()})
+			except (LookupError, ValueError) as e:
+				return self.reply(400, {"error": str(e)})
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-stop|answer|plan|resume|discuss|nudge|permit)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -966,6 +1108,9 @@ class Handler(BaseHTTPRequestHandler):
 				err = permit_session(root, bool(body.get("allow")))
 				return self.reply(409, {"error": err}) if err else self.reply(200, {"ok": True})
 			with board(root) as data:
+				if m.group(2) == "note":  # the Decisions dialog: add, remove, or move one to the other list
+					change_note(data, str(body.get("action", "")), body.get("id"), body.get("kind"), body.get("text"), by="user")
+					return self.reply(200, {"notes": data["notes"]})
 				if m.group(2) == "ready":
 					prs = data.setdefault("prs", [])
 					if data.get("ready") and not any(p["state"] == "failed" for p in prs):
@@ -1249,13 +1394,16 @@ def main(argv=None):
 		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "pass", "say", "ready"],
 		"push": ["board", "key", "force"],
 		"run": ["fid", "key", "cid", "n"],
+		"rule": ["add", "scope", "list", "remove", "seed"],
+		"note": ["board", "kind", "text", "ref", "list", "remove"],
+		"components": ["bench", "app", "out"],
 	}
 	required = {"label", "url", "board", "feature", "id", "title", "agent", "tag", "file", "text", "to", "state", "qid"}
 	for name, fields in cmds.items():
 		s = sub.add_parser(name)
 		for f in fields:
 			flag = "--" + f.replace("_", "-")
-			if f in ("open", "resolve", "all", "relayed", "no_wait", "force", "drop", "plan", "conflict"):
+			if f in ("open", "resolve", "all", "relayed", "no_wait", "force", "drop", "plan", "conflict", "list", "seed"):
 				s.add_argument(flag, action="store_true")
 			elif f == "option":
 				s.add_argument(flag, action="append", dest="options")  # repeat it, one per choice
@@ -1263,7 +1411,7 @@ def main(argv=None):
 				s.add_argument(flag, type=int, default={"port": 8766, "interval": 3, "timeout": 540, "default_after": None}[f])
 			else:
 				# reply takes --by for --agent and comment --agent for --by: agents mix the two up
-				need = (f in required and not (name == "shot" and f == "file") and not (name in ("watch", "serve") and f == "board") and not (name == "card" and f == "title") and not (name == "reply" and f == "agent") and name not in ("pr", "ask", "comment")) or (name == "comment" and f in ("board", "id", "text")) or (name == "pr" and f in ("board", "key")) or (name == "move" and f == "column")
+				need = (f in required and not (name == "shot" and f == "file") and not (name in ("watch", "serve") and f == "board") and not (name == "card" and f == "title") and not (name == "reply" and f == "agent") and name not in ("pr", "ask", "comment", "note")) or (name == "comment" and f in ("board", "id", "text")) or (name == "pr" and f in ("board", "key")) or (name == "move" and f == "column")
 				s.add_argument(flag, required=need, dest="pass_" if f == "pass" else None)
 	a = p.parse_args(argv)
 	try:
@@ -1592,6 +1740,33 @@ def run(a):
 						extra = f"  {len(open_comments(c))} open comments" if open_comments(c) else ""
 						busy = f"  working: {', '.join(w['agent'] for w in c.get('working', []))}" if c.get("working") else ""
 						print(f"  {c['id']}  {c['title']}  [{', '.join(t['tag'] for t in c.get('tags', []))}]{extra}{busy}")
+	elif a.cmd == "rule":
+		if a.seed:
+			for text in SEED_RULES:
+				change_rule("add", text=text, by="factory")
+		elif a.add:
+			print(f"saved {change_rule('add', text=a.add, scope=a.scope, by='factory')['id']}: it is on the hub's Rules page")
+		elif a.remove:
+			change_rule("remove", a.remove)
+		if a.list or a.seed or not (a.add or a.remove):
+			for r in rules_for(a.scope.split(",") if a.scope else None):
+				print(f"{r['id']} [{r['scope']}] {r['text']}")
+	elif a.cmd == "note":
+		if not a.board:
+			raise LookupError("pass --board")
+		with board(a.board, write=bool(a.text or a.remove)) as data:
+			if a.remove:
+				change_note(data, "remove", a.remove)
+			elif a.text:
+				print(change_note(data, "add", kind=a.kind, text=a.text, ref=a.ref, by="factory")["id"])
+			if a.list or not (a.text or a.remove):
+				for kind, title in zip(NOTE_KINDS, ("Decided", "Parked for later")):
+					for n in [n for n in data.get("notes", []) if n["kind"] == kind]:
+						print(f"{title}: {n['id']} {n['at'][:10]}{' [' + n['ref'] + ']' if n.get('ref') else ''} {n['text']}")
+	elif a.cmd == "components":
+		if not (a.bench and a.app):
+			raise LookupError("pass --bench and --app")
+		print("%s  (%d components)" % component_index(a.bench, a.app, a.out))
 	elif a.cmd == "hub":
 		if a.scan:
 			for path in scan(a.scan):
