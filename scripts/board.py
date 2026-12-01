@@ -242,6 +242,11 @@ def recent_chat(chat, keep=40):
 	return [m for i, m in enumerate(chat) if i >= cut or m.get("open")]
 
 
+def answered(chat):
+	"""Handed-over messages still open though the factory replied after them: a `--ready` reply with no `--say`."""
+	return [m for i, m in enumerate(chat) if m.get("open") and m.get("dispatched") and any(x.get("by") == "factory" for x in chat[i + 1:])]
+
+
 def earlier_chat(chat, before, limit=100):
 	"""Up to `limit` messages just before message `before`, for the chat's "Show earlier messages"."""
 	at = next((i for i, m in enumerate(chat) if m.get("cid") == before), len(chat))
@@ -2355,6 +2360,14 @@ def run(a):
 						undraft = any(p.get("undraft") and not p["undraft"].get("dispatched") for p in (chats_for(data, who) if who else data.get("prs", [])))
 						chat = any(m.get("open") and not m.get("dispatched") for p in chats_for(data, who) for m in p.get("chat", [])) or any(steps_done(p.get("chat", [])) for p in chats_for(data, who))
 						blocked = not who and any(unasked_block(data, c) for c in data["cards"])
+						stale = any(answered(p.get("chat", [])) for p in chats_for(data, who))
+					# the turn ended after a --ready reply and --say never came: close the message, or its chat spins for ever
+					if stale and (session_status(path, who) or {}).get("status") in ("idle", "shell"):
+						with board(path) as data:
+							for p in chats_for(data, who):
+								for m in answered(p.get("chat", [])):
+									m.pop("open", None)
+							touch(data)
 					if not (waiting or ready or undraft or chat or blocked):
 						continue
 					with board(path) as data:

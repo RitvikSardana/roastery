@@ -375,6 +375,11 @@ def test_session_context():
 	assert b.session_step("unused", tail=busy)["text"] == "Run the tests" and b.session_context("unused", busy)["tokens"] == 1012
 
 
+def test_answered():
+	chat = [{"by": "user", "open": True, "dispatched": True}, {"by": "factory"}, {"by": "user", "open": True, "dispatched": True}, {"by": "user", "open": True}]
+	assert board.answered(chat) == [chat[0]]
+
+
 if __name__ == "__main__":
 	tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
 	for name, fn in tests:
