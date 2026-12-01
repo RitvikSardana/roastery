@@ -29,9 +29,9 @@
 							:active="route.path === `/f/${f.fid}`"
 						>
 							<template #suffix>
-								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2" :aria-label="`${f.needs.length} waiting for you`" />
-								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2" :aria-label="`${f.open_comments} comments waiting on agents`" />
-								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
+								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.open_comments} comments waiting on agents`" />
+								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>
@@ -52,9 +52,9 @@
 							:active="route.path === `/f/${f.fid}`"
 						>
 							<template #suffix>
-								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2" :aria-label="`${f.needs.length} waiting for you`" />
-								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2" :aria-label="`${f.open_comments} comments waiting on agents`" />
-								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
+								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.open_comments} comments waiting on agents`" />
+								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>
