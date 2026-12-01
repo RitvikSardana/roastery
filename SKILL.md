@@ -227,8 +227,8 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
    Never tell the user a screenshot is old without opening the card's current one (the board folds superseded
    shots away, marked "Older").
 4. **Keep your own context small.** When no workflow is running and your context is past about 30% (the status
-   line's Ctx), write `$B/RESUME.md` (state, PRs, open work), `rm $B/.watcher` and stop: the next comment or chat
-   message on the board opens a fresh session that reads it.
+   line's Ctx), write `$B/RESUME.md` (state, PRs, open work), `rm $B/.watcher $B/.session` and stop: the next comment or chat
+   message on the board, or its **Resume session** button, opens a fresh session that reads it.
 
 **Pushing.** Push a PR's branch only with `cli push --board $B --key <k>` (add `--force` after a rebase), never
 plain `git push`, from the repo with that branch checked out. It fetches the upstream base, runs the repo's pre-commit

@@ -82,6 +82,18 @@
 					</div>
 				</div>
 			</div>
+			<!-- the session died (a reboot, a closed terminal) with work still waiting: one click brings it back -->
+			<div v-if="stoppedOn" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
+				<div class="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-3 rounded-4 bg-surface-gray-2 px-4 py-3">
+					<span class="lucide-power-off size-4 flex-none text-ink-gray-6" aria-hidden="true" />
+					<div class="min-w-48 flex-1">
+						<p class="text-base text-ink-gray-8">{{ stoppedOn.text }}</p>
+						<p class="mt-0.5 text-sm text-ink-gray-6">Resume it to carry on with what waits here.</p>
+						<ErrorMessage :message="reviveError" class="mt-1" />
+					</div>
+					<Button label="Resume session" variant="solid" :loading="reviving" @click="revive" />
+				</div>
+			</div>
 			<div v-if="data.cards.length && openAsk.length" class="max-h-[65vh] flex-none overflow-y-auto border-b border-outline-gray-2 px-4 sm:px-6" :class="askCollapsed ? 'py-2.5' : 'py-5'">
 				<!-- amber marks it as waiting on the user; a tinted strip turned the options and answer box muddy in dark mode.
 				     It folds to this one line; a new question opens it again -->
@@ -414,6 +426,21 @@ async function permit(allow) {
 		toast.error(e.message);
 	}
 	permitting.value = null;
+}
+// a session that stopped with work waiting; the notice goes away once the resumed one is live
+const stoppedOn = computed(() => (data.value.stopped ? { text: "The factory's session on this board has stopped.", body: {} } : null));
+const reviving = ref(false);
+const reviveError = ref("");
+async function revive() {
+	reviving.value = true;
+	reviveError.value = "";
+	try {
+		await post(props.fid, "revive", stoppedOn.value.body);
+		poll.reload();
+	} catch (e) {
+		reviveError.value = e.message;
+	}
+	reviving.value = false;
 }
 const statsOpen = ref(false);
 const planOpen = ref(false);

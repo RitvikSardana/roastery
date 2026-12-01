@@ -568,12 +568,19 @@ def feature_ask(data):
 	return data.get("feature", "") + (f" (app{'s' if len(apps) > 1 else ''}: {', '.join(apps)}{install})" if apps else "")
 
 
-def start_session(root, data, ask=None):
-	"""Open a terminal running `claude "/ritvik-factory <feature>"` (or `ask`) in the board's project."""
+def session_script(folder, ask, resume=None):
+	"""What a session's terminal runs: `claude '<ask>'` in the folder, or `claude --resume <id> '<ask>'` to carry on
+	a stopped conversation. Quoted for the shell: the feature name is whatever the user typed."""
+	return f"#!/bin/zsh -il\ncd {shlex.quote(folder)} && exec claude {f'--resume {shlex.quote(resume)} ' if resume else ''}{shlex.quote(ask)}\n"
+
+
+def start_session(root, data, ask=None, resume=None, cwd=None, who=None):
+	"""Open a terminal running `claude "/ritvik-factory <feature>"` (or `ask`) in the board's project. `resume` is
+	the Claude session id to carry on, in the folder it ran in (`cwd`); `who` is the chat it is for (see mark)."""
 	feature = feature_ask(data)
-	script = os.path.join(root, "start.sh")
-	with open(script, "w") as f:  # quoted for the shell: the feature name is whatever the user typed
-		f.write(f"#!/bin/zsh -il\ncd {shlex.quote(project_of(root))} && exec claude {shlex.quote(ask or '/ritvik-factory ' + feature)}\n")
+	script = os.path.join(root, f"start-{safe(who)}.sh" if who else "start.sh")  # one each: several may start at once
+	with open(script, "w") as f:
+		f.write(session_script(cwd or project_of(root), ask or "/ritvik-factory " + feature, resume))
 	os.chmod(script, 0o755)
 	if sys.platform != "darwin":  # headless VM: run it in a detached tmux session (`tmux attach` to watch)
 		cmd = ["tmux", "new-session", "-d", "-P", "-F", "#{pane_id}", script]
@@ -603,6 +610,123 @@ def my_pane():
 		except (OSError, ValueError, IndexError):
 			break
 	return os.environ.get("TMUX_PANE", "")
+
+
+def my_session():
+	"""The Claude session this process runs under, as "<session id>\\n<its folder>": from the status file of the
+	nearest ancestor that has one. Empty when there is none."""
+	pid = os.getpid()
+	while pid > 1:
+		try:
+			with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
+				st = json.load(f)
+			return f"{st['sessionId']}\n{st.get('cwd', '')}"
+		except (OSError, ValueError, KeyError):
+			pass
+		try:
+			pid = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
+		except (OSError, ValueError, IndexError):
+			break
+	return ""
+
+
+def safe(text):
+	return re.sub(r"[^A-Za-z0-9_-]", "-", text)
+
+
+def mark(root, who=None, kind="watcher"):
+	"""A session's marker file on the board: .watcher holds its tmux pane, .session its Claude session id. `who` names
+	a chat with a session of its own ("pr-<key>"); without it, the board's session."""
+	return os.path.join(root, f".{kind}" + (f"-{safe(who)}" if who else ""))
+
+
+def mark_watching(root, pane, session, who=None):
+	"""A watcher (or `ask`) says it runs: see watched and pane_of. The session id lets the board resume it later."""
+	with open(mark(root, who), "w") as f:
+		f.write(pane)
+	if session:
+		with open(mark(root, who, "session"), "w") as f:
+			f.write(session)
+
+
+def chat_of(data, who):
+	"""The PR that "pr-<key>" names, or None."""
+	kind, _, key = (who or "").partition("-")
+	return next((x for x in data.get({"pr": "prs"}.get(kind, ""), []) if x["key"] == key), None)
+
+
+def chats_for(data, who=None):
+	"""The chats one session answers: the chat `who` names, else every PR's chat."""
+	if who:
+		return [c for c in [chat_of(data, who)] if c]
+	return data.get("prs", [])
+
+
+def watch_cmd(root, who=None):
+	return f"board.py watch --board {root}"
+
+
+def waiting(data, who=None):
+	"""Whether something still waits for the session: an open question, comment or chat message, a card that isn't
+	Done, or a PR on its way. A finished, quiet feature needs no session."""
+	if any(m.get("open") for p in chats_for(data, who) for m in p.get("chat", [])):
+		return True
+	if who:
+		return False
+	return (
+		any("a" not in q for q in data.get("interview", []))
+		or any(c["column"] != "Done" or open_comments(c) for c in data["cards"])
+		or any(p.get("state") in ("requested", "opening", "looping", "needs-you") for p in data.get("prs", []))
+	)
+
+
+def stopped(root, data, who=None, alive=None):
+	"""A session was here, is gone (a reboot, a closed terminal), and something still waits for it: the board offers
+	to resume it."""
+	if live(root, data, who) if alive is None else alive:
+		return False
+	holder = (chat_of(data, who) if who else data) or {}
+	had = holder.get("started") or (not who and data.get("chat_session")) or os.path.exists(mark(root, who, "session"))
+	return bool(had) and waiting(data, who)
+
+
+def saved_session(root, who=None):
+	"""(session id, its folder) as the watcher last noted them, while Claude still has that conversation; else
+	(None, None)."""
+	try:
+		sid, _, cwd = open(mark(root, who, "session")).read().strip().partition("\n")
+	except OSError:
+		return None, None
+	if not re.fullmatch(r"[0-9a-f-]{8,}", sid) or not glob.glob(os.path.expanduser(f"~/.claude/projects/*/{sid}.jsonl")):
+		return None, None
+	return sid, cwd if os.path.isdir(cwd) else None
+
+
+def session_prompt(root, data, who=None):
+	"""What a fresh session is started with when the old one can't be resumed."""
+	if not data["cards"]:
+		return f"/ritvik-factory {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say."
+	return f"/ritvik-factory The session on the board at {root} stopped and the user resumed it from the board. This is not a new feature. Read {root}/RESUME.md if it exists, start its watcher in the background ({watch_cmd(root)}) and pick up what waits there, as the skill's comment loop says."
+
+
+def revive(root, data, who=None):
+	"""Bring back a stopped session: carry on the conversation its watcher last noted, else start a fresh one. The
+	new terminal is recorded as "started", where pane_of and live look."""
+	sid, cwd = saved_session(root, who)
+	if sid:
+		ask = f"This session was stopped (by a reboot, or its terminal was closed) and the user resumed it from the board at {root}. Run `{watch_cmd(root, who)}` in the background again and pick up what waits on the board, starting with anything you had begun and not answered."
+	else:
+		# a new session knows nothing of what the old one was handed: the watcher reports it all again
+		handed = [m for p in chats_for(data, who) for m in p.get("chat", [])]
+		if not who:
+			handed += [m for c in data["cards"] for m in c.get("comments", [])] + [m for q in data.get("interview", []) if "a" not in q for m in q.get("thread", [])]
+		for m in handed:
+			if m.get("open"):
+				m.pop("dispatched", None)
+		ask = session_prompt(root, data, who)
+	holder = chat_of(data, who) if who else data
+	holder["started"] = start_session(root, data, ask, resume=sid, cwd=cwd, who=who)
+	return holder["started"]
 
 
 def start_preview(name, bench, app, branch):
@@ -674,36 +798,37 @@ def github_pr_state(url):
 	return None
 
 
-def pane_of(root):
+def pane_of(root, who=None):
 	"""The tmux pane of the session on this board: the one its watcher last ran in, else the one the hub opened
 	(a resumed session hasn't run its watcher yet). Raises OSError when there is none: `tmux -t ""` would pick
 	whatever pane was used last. tmux numbers panes afresh when its server restarts (a reboot), so a pane
-	recorded before that is someone else's now."""
+	recorded before that is someone else's now. `who` picks the session of one chat (see mark)."""
 	try:
 		server = int(subprocess.run(["tmux", "display-message", "-p", "#{start_time}"], capture_output=True, text=True, timeout=5).stdout)
 	except (ValueError, subprocess.SubprocessError) as e:
 		raise OSError("no tmux server") from e
-	path = os.path.join(root, ".watcher")
+	path = mark(root, who)
 	try:
 		watcher = open(path).read().strip() if os.path.getmtime(path) >= server else ""
 	except OSError:
 		watcher = ""
 	try:
 		with open(os.path.join(root, "board.json")) as f:
-			started = json.load(f).get("started") or {}
-		started = started.get("pane", "") if parse(started["at"]).timestamp() >= server else ""
+			data = json.load(f)
+		opened = [(chat_of(data, who) or {}).get("started")] if who else [data.get("started"), data.get("chat_session")]
+		opened = [s.get("pane", "") for s in opened if s and parse(s["at"]).timestamp() >= server]
 	except (OSError, ValueError, KeyError):
-		started = ""
-	for pane in (watcher, started):
+		opened = []
+	for pane in (watcher, *opened):
 		if pane and subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_id}"], capture_output=True, text=True, timeout=5).stdout.strip() == pane:
 			return pane
 	raise OSError("no session pane on this board")
 
 
-def stop_session(root, say):
+def stop_session(root, say, who=None):
 	"""Interrupt the session watching this board (Escape in its tmux pane), then tell it why. Returns an error or None."""
 	try:
-		pane = pane_of(root)
+		pane = pane_of(root, who)
 	except OSError:
 		pane = ""
 	if not pane or subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_id}"], capture_output=True, text=True).stdout.strip() != pane:
@@ -716,12 +841,12 @@ def stop_session(root, say):
 	return None
 
 
-def session_step(root, since=None):
+def session_step(root, since=None, who=None):
 	"""What the session on this board is doing now, while it's busy: its last tool call, as {"text", "at"}, plus
 	"steps": every tool call since `since` (the user's latest message), oldest first, the last 60 at most.
 	Follows the .watcher tmux pane to the Claude process, its ~/.claude/sessions file, then its transcript."""
 	try:
-		pane = pane_of(root)
+		pane = pane_of(root, who)
 		pid = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5).stdout.strip()
 		with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
 			session = json.load(f)
@@ -769,16 +894,22 @@ def chat_since(data):
 	return max([parse(m["at"]) for c in chats for m in c if m.get("by") == "factory" and parse(m["at"]) > start], default=start)
 
 
-def live(root, data):
-	"""Whether a factory session is on this board: one watched or asked lately, or the tmux pane the hub opened still runs."""
-	if watched(root):
+def live(root, data, who=None):
+	"""Whether a factory session is on this board (or, with `who`, on that chat): its tmux pane still runs, or the hub
+	opened it a moment ago, or, for a session outside tmux, it watched or asked lately."""
+	try:
+		pane_of(root, who)
 		return True
-	started = data.get("started") or {}
+	except OSError:
+		pass
+	started = ((chat_of(data, who) if who else data) or {}).get("started") or {}
 	if started.get("at") and not started.get("error") and time.time() - parse(started["at"]).timestamp() < 120:
 		return True
-	pane = (data.get("started") or {}).get("pane") or (data.get("chat_session") or {}).get("pane")
-	# a closed pane still exits 0 with empty output, so compare the id
-	return bool(pane) and subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_id}"], capture_output=True, text=True).stdout.strip() == pane
+	# a watcher in tmux names its pane, and that pane is gone (a reboot, a closed terminal): the session is too
+	try:
+		return watched(root, who) and not open(mark(root, who)).read().startswith("%")
+	except OSError:
+		return False
 
 
 def unasked_block(data, card):
@@ -790,11 +921,11 @@ def unasked_block(data, card):
 	return None if any(q.get("card") == card["id"] and "a" not in q for q in data.get("interview", [])) else tag
 
 
-def session_permit(root):
+def session_permit(root, who=None):
 	"""The permission prompt the session on this board waits on, as the text it shows (what it wants to run and why), or
 	None. Claude Code marks it in the session's status file; the text comes from its pane."""
 	try:
-		pane = pane_of(root)
+		pane = pane_of(root, who)
 		pid = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5).stdout.strip()
 		with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
 			st = json.load(f)
@@ -815,31 +946,31 @@ def session_permit(root):
 	return "\n".join(box) or "A command, in its terminal"
 
 
-def permit_session(root, allow):
+def permit_session(root, allow, who=None):
 	"""Answer the session's permission prompt: allow once, or deny. Returns an error or None."""
-	if not session_permit(root):
+	if not session_permit(root, who):
 		return "the factory isn't waiting on a permission prompt"
-	pane = pane_of(root)
+	pane = pane_of(root, who)
 	subprocess.run(["tmux", "send-keys", "-t", pane, "1" if allow else "Escape"])
 	return None
 
 
-def session_compacting(root):
+def session_compacting(root, who=None):
 	"""Whether the session on this board is compacting its context: Claude Code shows "Compacting conversation…" in
 	its pane, and it goes quiet for a minute or two."""
 	try:
-		pane = pane_of(root)
+		pane = pane_of(root, who)
 		out = subprocess.run(["tmux", "capture-pane", "-p", "-t", pane], capture_output=True, text=True, timeout=5).stdout
 	except (OSError, subprocess.SubprocessError):
 		return False
 	return "Compacting conversation…" in "\n".join(out.rstrip().splitlines()[-15:])
 
 
-def session_idle(root):
+def session_idle(root, who=None):
 	"""The session on this board ended its turn with nothing waiting on the board (no `ask` or `watch` running for
 	it), so what the user writes there sits unread until something nudges it."""
 	try:
-		pane = pane_of(root)
+		pane = pane_of(root, who)
 		pid = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5).stdout.strip()
 		with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
 			if json.load(f).get("status") != "idle":
@@ -852,11 +983,11 @@ def session_idle(root):
 	return not any(here in line and os.path.basename(line.split()[1]).startswith("python") for line in waiting.splitlines() if len(line.split()) > 1)
 
 
-def nudge_session(root):
+def nudge_session(root, who=None):
 	"""Tell an idle session on this board to pick up what waits for it. Returns an error or None."""
-	if not session_idle(root):
+	if not session_idle(root, who):
 		return "the factory is already on it, or no session here can be nudged"
-	pane = pane_of(root)
+	pane = pane_of(root, who)
 	say = (f"The user pressed Nudge on the board at {root}: something there waits for you. Run `board.py ask --board {root}` "
 		"(or its watcher) to pick it up, and keep it running while a question or message is open.")
 	subprocess.run(["tmux", "send-keys", "-t", pane, "-l", say])
@@ -865,11 +996,11 @@ def nudge_session(root):
 	return None
 
 
-def watched(root):
+def watched(root, who=None):
 	"""Whether a factory session watched this board in the last half hour. A session stops its watcher while it
 	handles an event, so a shorter window would start a second session beside a busy one."""
 	try:
-		return time.time() - os.path.getmtime(os.path.join(root, ".watcher")) < 1800
+		return time.time() - os.path.getmtime(mark(root, who)) < 1800
 	except OSError:
 		return False
 
@@ -912,7 +1043,7 @@ class Handler(BaseHTTPRequestHandler):
 					for c in data["cards"]:
 						c["working"] = [w | pace(root, w) for w in c.get("working", [])]
 					working = any(c.get("open") and c.get("dispatched") for p in data.get("prs", []) for c in p.get("chat", []))
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data), "pages": pages, "project": project_of(root), "live": live(root, data), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data)) if working else None, "now": session_step(root)})
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data)) if working else None, "now": session_step(root)})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/stats", path)
 			if m:
 				return self.reply(200, stats(board_for(m.group(1))))
@@ -950,7 +1081,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"fid": new_feature(feature, str(body.get("bench", "")), [str(a) for a in (body.get("apps") or ([body["app"]] if body.get("app") else [])) if a])})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(comment|move|ready|pr-ready|pr-chat|pr-stop|answer|plan|resume|discuss|nudge|permit)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(comment|move|ready|pr-ready|pr-chat|pr-stop|answer|plan|resume|discuss|nudge|permit|revive)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -1049,6 +1180,13 @@ class Handler(BaseHTTPRequestHandler):
 					data["started"] = start_session(root, data, f"/ritvik-factory {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say.")
 					touch(data)
 					return self.reply(200, {"started": data["started"]})
+				if m.group(2) == "revive":  # the session died with work waiting: carry it on, or start a fresh one
+					who = None
+					if live(root, data, who):
+						return self.reply(409, {"error": "a session is already running here"})
+					started = revive(root, data, who)
+					touch(data)
+					return self.reply(500, {"error": f"The terminal didn't open: {started['error']}"}) if started.get("error") else self.reply(200, {"started": started})
 				if m.group(2) == "answer":
 					q = next((q for q in data.get("interview", []) if q["qid"] == body.get("qid") and "a" not in q), None)
 					text = str(body.get("text", "")).strip()
@@ -1488,10 +1626,9 @@ def run(a):
 			print(q["qid"] if q else "pass --text")
 			return
 		end = time.time() + a.timeout
-		pane = my_pane() or ""
+		pane, session = my_pane() or "", my_session()
 		while True:
-			with open(os.path.join(a.board, ".watcher"), "w") as f:
-				f.write(pane)  # see watched; the board's Stop reaches the session through it
+			mark_watching(a.board, pane, session)  # see watched; the board's Stop reaches the session through it
 			if a.default_after is not None:  # an unanswered question with a recommendation takes it after this many seconds
 				with board(a.board) as data:
 					for x in data.get("interview", []):
@@ -1606,7 +1743,7 @@ def run(a):
 		if not a.all and not a.board:
 			raise LookupError("pass --board or --all")
 		code = os.path.getmtime(__file__)
-		pane = my_pane()
+		pane, session = my_pane(), my_session()
 		while True:
 			# a watcher runs for hours: when board.py changes under it, restart on the new code so new events reach the session
 			if os.path.getmtime(__file__) != code:
@@ -1615,9 +1752,8 @@ def run(a):
 			found = []
 			for fid, path in boards:
 				try:
-					mark = os.path.join(path, ".watcher")  # tells the server a session is on this board (see watched)
-					with open(mark, "w") as f:
-						f.write(pane)  # where the session runs, so the board's Stop can reach it
+					# tells the server a session is on this board (see watched), and where, so the board's Stop reaches it
+					mark_watching(path, pane, session)
 					with board(path, write=False) as data:
 						waiting = any(not m.get("dispatched") for c in data["cards"] for m in open_comments(c))
 						ready = bool(data.get("ready")) and not data["ready"].get("dispatched")
