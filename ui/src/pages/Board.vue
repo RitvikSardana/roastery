@@ -240,7 +240,7 @@
 		<Transition name="panel" :duration="{ enter: 560, leave: 340 }">
 			<CardPanel v-if="selected" :card="selected" :asks="openAsk.filter((q) => q.card === selected.id)" :fid="fid" :columns="columns" :run="{ state: data.state, status: data.status }" @close="closeCard" @changed="poll.reload" />
 			<PrPanel v-else-if="selectedPr" :pr="selectedPr" :all-cards="data.cards" :fid="fid" :step="data.step" :idle="data.idle" :compacting="data.compacting" :permit="!!data.permit" @close="closeCard" @open-card="openCard" @changed="poll.reload" />
-			<PrPanel v-else-if="route.query.chat" master :pr="master" :all-cards="data.cards" :fid="fid" :step="data.step" :idle="data.idle" :compacting="data.compacting" :permit="!!data.permit" @close="closeCard" @open-pr="openPr" @changed="poll.reload" />
+			<PrPanel v-else-if="data && route.query.chat" master :pr="master" :all-cards="data.cards" :fid="fid" :step="data.step" :idle="data.idle" :compacting="data.compacting" :permit="!!data.permit" @close="closeCard" @open-pr="openPr" @changed="poll.reload" />
 			<QuestionThread v-else-if="selectedThread" :question="selectedThread" :fid="fid" :live="data.live" :idle="data.idle" :compacting="data.compacting" @close="closeCard" @changed="poll.reload" />
 		</Transition>
 	</Teleport>
