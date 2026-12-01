@@ -1,0 +1,105 @@
+@import "frappe-ui/style.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#app {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	font-family: InterVariable, Inter, system-ui, -apple-system, sans-serif;
+	background: var(--surface-base);
+	-webkit-font-smoothing: antialiased;
+}
+
+@keyframes factory-pulse {
+	50% {
+		opacity: 0.3;
+	}
+}
+.factory-pulse {
+	animation: factory-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.factory-pulse {
+		animation: none;
+	}
+}
+
+/* Card panel: slides in like an iOS sheet. The sheet rides Apple's sheet curve, the backdrop fades,
+   and the content settles a beat after the sheet so it doesn't arrive as one flat slab. */
+.panel-enter-active .panel-sheet {
+	transition: transform 520ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.panel-leave-active .panel-sheet {
+	transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.panel-enter-from .panel-sheet,
+.panel-leave-to .panel-sheet {
+	transform: translateX(100%);
+}
+.panel-enter-active .panel-backdrop {
+	transition: opacity 420ms ease;
+}
+.panel-leave-active .panel-backdrop {
+	transition: opacity 300ms ease;
+}
+.panel-enter-from .panel-backdrop,
+.panel-leave-to .panel-backdrop {
+	opacity: 0;
+}
+.panel-enter-active .panel-content {
+	transition:
+		opacity 360ms ease 140ms,
+		transform 560ms cubic-bezier(0.32, 0.72, 0, 1) 60ms;
+}
+.panel-enter-from .panel-content {
+	opacity: 0;
+	transform: translateX(24px);
+}
+.panel-sheet {
+	will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+	.panel-enter-active .panel-sheet,
+	.panel-leave-active .panel-sheet,
+	.panel-enter-active .panel-content {
+		transition: opacity 160ms ease;
+	}
+	.panel-enter-from .panel-sheet,
+	.panel-leave-to .panel-sheet,
+	.panel-enter-from .panel-content {
+		transform: none;
+		opacity: 0;
+	}
+}
+
+/* A dropdown placed under its field (Select with align/side) stays as wide as the field; long options truncate */
+[data-slot="content"][style*="--reka-select-trigger-width"] {
+	max-width: var(--reka-select-trigger-width);
+	max-height: var(--reka-select-content-available-height);
+}
+
+/* typography's code blocks are light-only; the tokens follow the theme */
+.prose pre {
+	@apply border border-outline-gray-1 bg-surface-gray-2 text-ink-gray-8;
+}
+
+/* a wide table or code block scrolls on its own; the chat around it never scrolls sideways */
+.prose table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+}
+.prose pre {
+	max-width: 100%;
+	overflow-x: auto;
+}
+.prose :not(pre) > code {
+	overflow-wrap: anywhere;
+}

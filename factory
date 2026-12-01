@@ -1,0 +1,70 @@
+#!/bin/sh
+# factory: run the factory hub (board.py serve) on :8766. Linked from ~/.local/bin/factory.
+#   factory start     start it if it isn't running, then open it in the browser
+#   factory stop      stop it
+#   factory restart   stop + start, e.g. after board.py changes ("reset" works too)
+#   factory build     rebuild the board UI (ui/dist), which the running hub serves as-is
+#   factory claude    Claude in the factory's own folder, to improve the factory (tmux on the VM: rerun to reattach)
+# FACTORY_PORT picks another port.
+# On the Mac, `factory` runs it on the dev VM (ssh alias ritvik-dev; the VM Connect tunnel forwards the port)
+# and `factory-local` (a symlink to this script) runs it on the Mac.
+set -e
+VM=ritvik-dev
+if [ "$(uname)" = Darwin ] && [ "$(basename "$0")" != factory-local ]; then
+	[ "$1" = claude ] && exec ssh -t "$VM" "~/.local/bin/factory claude"  # interactive, so not through the call below
+	ssh -o BatchMode=yes -o ConnectTimeout=10 "$VM" "FACTORY_PORT=${FACTORY_PORT:-8766} ~/.local/bin/factory $*"
+	if [ "$1" = start ]; then
+		curl -sf -o /dev/null "http://127.0.0.1:${FACTORY_PORT:-8766}/api/hub" \
+			|| { echo "Started on $VM, but the tunnel is down: connect it from the menu bar (VM Connect)." >&2; exit 1; }
+		open "http://127.0.0.1:${FACTORY_PORT:-8766}/"
+	fi
+	exit
+fi
+[ "$(basename "$0")" = factory-local ] && : "${FACTORY_PORT:=8767}"  # the VM tunnel holds 8766
+SKILL="$HOME/.claude/skills/ritvik-factory"
+PORT="${FACTORY_PORT:-8766}"
+URL="http://127.0.0.1:$PORT/"
+LOG="$HOME/.ritvik-factory/hub.log"
+up() { curl -sf -o /dev/null "${URL}api/hub"; }
+
+build() { (cd "$SKILL/ui" && yarn install && yarn build); }
+
+start() {
+	[ -f "$SKILL/ui/dist/index.html" ] || { echo "Building the board UI first..."; build; }
+	if up; then
+		echo "Factory hub already running: $URL"
+	else
+		mkdir -p "$(dirname "$LOG")"
+		nohup python3 "$SKILL/scripts/board.py" serve --port "$PORT" >>"$LOG" 2>&1 &
+		for _ in 1 2 3 4 5 6 7 8 9 10; do up && break; sleep 0.5; done
+		up || { echo "The hub didn't start; see $LOG" >&2; exit 1; }
+		echo "Factory hub: $URL (log: $LOG)"
+	fi
+}
+
+# only the hub's own process on this port: anything else listening there is left alone
+stop() {
+	pids=""
+	for pid in $(lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do
+		ps -o command= -p "$pid" | grep -q "board.py serve" && pids="$pids $pid"
+	done
+	if [ -z "$pids" ]; then
+		echo "Factory hub isn't running on :$PORT"
+		return
+	fi
+	kill $pids
+	for _ in 1 2 3 4 5 6 7 8 9 10; do up || break; sleep 0.3; done
+	echo "Factory hub stopped"
+}
+
+case "$1" in
+	start) start && { [ "$(uname)" = Darwin ] && open "$URL" || true; } ;;
+	stop) stop ;;
+	restart | reset) stop && start ;;
+	build) build && echo "Built. Reload $URL to see it." ;;
+	claude)
+		cd "$SKILL"  # its CLAUDE.md gives the session the factory's map and rules
+		[ "$(uname)" = Darwin ] && exec claude
+		exec tmux new-session -A -s factory-claude "PATH=$HOME/.local/bin:\$PATH exec claude" ;;
+	*) sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac

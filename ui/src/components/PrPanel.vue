@@ -1,0 +1,426 @@
+<template>
+	<div>
+		<div class="panel-backdrop fixed inset-0 z-40 bg-surface-alpha-gray-4" aria-hidden="true" @click="emit('close')" />
+		<aside
+			ref="panel"
+			role="dialog"
+			aria-modal="true"
+			:aria-label="prLabel(pr)"
+			tabindex="-1"
+			class="panel-sheet fixed inset-y-0 right-0 z-50 flex w-full flex-col border-s border-outline-gray-2 bg-surface-elevation-1 shadow-2xl outline-none transition-[width] duration-200"
+			:class="wide ? 'sm:w-[min(1000px,90vw)]' : 'sm:w-[520px]'"
+			@keydown.esc="emit('close')"
+		>
+			<header class="panel-content flex flex-none items-start gap-3 px-5 pb-2 pt-4">
+				<div class="min-w-0 flex-1">
+					<h2 class="text-lg font-semibold leading-snug text-ink-gray-9">{{ prLabel(pr) }}</h2>
+					<div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
+						<Badge :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
+						<span v-if="pr.branch" class="truncate font-mono text-xs">{{ pr.branch }} → {{ pr.base || "base" }}</span>
+					</div>
+					<p v-if="pr.state === 'needs-you' && pr.needs" class="mt-2 rounded bg-surface-amber-2 px-3 py-2 text-sm text-ink-amber-7" role="alert">
+						<span class="font-medium">Needs you:</span> {{ pr.needs }}
+					</p>
+				</div>
+				<Button v-if="pr.branch" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
+				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
+				<Button
+					class="max-sm:hidden"
+					:icon="wide ? 'lucide-minimize-2' : 'lucide-maximize-2'"
+					variant="ghost"
+					:label="wide ? 'Collapse' : 'Expand'"
+					:tooltip="wide ? 'Collapse' : 'Expand'"
+					@click="wide = !wide"
+				/>
+				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
+			</header>
+
+			<Tabs v-model="tab" class="panel-content flex-none px-5">
+				<TabList>
+					<TabTrigger value="activity" label="Activity" icon-left="lucide-activity" />
+					<TabTrigger value="chat" label="Chat" icon-left="lucide-message-square" />
+				</TabList>
+			</Tabs>
+
+			<div ref="scroller" class="panel-content min-h-0 flex-1 overflow-y-auto px-5 py-4" @scroll.passive="onScroll" @load.capture="follow">
+				<template v-if="tab === 'activity'">
+					<div v-if="live" class="mb-4 flex items-center gap-2 rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-blue-8">
+						<span class="factory-pulse size-2 flex-none rounded-full bg-surface-blue-6" aria-hidden="true" />
+						<span>{{ liveText }}</span>
+					</div>
+
+					<h3 class="mb-3 text-sm font-medium text-ink-gray-5">PR loop</h3>
+					<ol v-if="steps.length || live" class="flex flex-col">
+						<li v-for="(s, i) in steps" :key="s.key" class="relative flex gap-3 pb-5">
+							<span v-if="i < steps.length - 1 || live" class="absolute bottom-0 left-3 top-7 w-px -translate-x-1/2 bg-surface-gray-3" aria-hidden="true" />
+							<span :class="[TONE_CLASS[s.tone], 'grid size-6 flex-none place-items-center rounded-full']">
+								<span :class="[s.icon, 'size-3.5']" aria-hidden="true" />
+							</span>
+							<div class="min-w-0 flex-1 pt-0.5">
+								<div class="flex items-baseline gap-2">
+									<span class="text-base font-medium text-ink-gray-8">{{ s.label }}</span>
+									<span v-if="s.n > 1" class="text-sm text-ink-gray-5">{{ s.n }} checks</span>
+									<span class="ml-auto flex-none text-xs text-ink-gray-5" :title="s.at">{{ ago(s.at) }}</span>
+								</div>
+								<p v-if="s.note" class="mt-0.5 break-words text-sm text-ink-gray-6">{{ s.note }}</p>
+							</div>
+						</li>
+						<li v-if="live" class="flex gap-3">
+							<span class="grid size-6 flex-none place-items-center rounded-full border border-dashed border-outline-gray-3">
+								<span class="factory-pulse size-2 rounded-full bg-surface-blue-6" aria-hidden="true" />
+							</span>
+							<span class="pt-0.5 text-base text-ink-gray-5">{{ pr.state === "looping" ? "Next pass" : "Opening the PR" }}</span>
+						</li>
+					</ol>
+					<p v-else class="text-sm text-ink-gray-5">Starts when you mark the feature ready.</p>
+
+					<template v-if="cards.length">
+						<h3 class="mb-2 mt-6 text-sm font-medium text-ink-gray-5">Cards in this PR</h3>
+						<ul class="flex flex-col gap-1">
+							<li v-for="c in cards" :key="c.id">
+								<button type="button" class="flex w-full items-center gap-2 rounded-3 px-2 py-1.5 text-left text-base text-ink-gray-8 hover:bg-surface-gray-2" @click="emit('open-card', c.id)">
+									<span :class="[COLUMN_ICONS[c.column], 'size-4 flex-none text-ink-gray-5']" aria-hidden="true" />
+									<span class="truncate">{{ c.title }}</span>
+									<span class="ml-auto flex-none text-sm text-ink-gray-5">{{ c.column }}</span>
+								</button>
+							</li>
+						</ul>
+					</template>
+				</template>
+
+				<template v-else>
+					<div v-if="hiddenCount" class="mb-5 flex justify-center">
+						<Button :label="`Show earlier messages (${hiddenCount})`" icon-left="lucide-chevrons-up" size="sm" variant="subtle" @click="showEarlier" />
+					</div>
+					<ol v-if="pr.chat?.length" class="flex flex-col gap-5" aria-label="Chat about this PR">
+						<template v-for="m in shownChat" :key="m.cid">
+							<!-- yours: a bubble on the right; the factory's: plain text on the left, so long replies read like a doc -->
+							<li v-if="m.stop" class="flex items-center justify-center gap-2 text-sm text-ink-gray-5">
+								<span class="lucide-square size-3" aria-hidden="true" />
+								<span>You stopped it · {{ ago(m.at) }}</span>
+							</li>
+							<!-- a queued message shows last, dimmed, below the work on the one before it -->
+							<li v-else-if="m.by === 'user'" class="flex flex-col items-end gap-1" :class="working && m.open && !m.dispatched && 'order-last opacity-60'">
+								<div class="flex max-w-[min(85%,42rem)] flex-col gap-2 rounded-6 rounded-br-2 bg-surface-gray-3 px-3.5 py-2 text-ink-gray-9">
+									<div v-if="m.text" class="prose prose-v3 max-w-none break-words text-base [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
+									<div v-if="m.images?.length" class="flex flex-wrap gap-2">
+										<button v-for="(img, i) in m.images" :key="img" type="button" class="rounded-3 focus-visible:ring-2 focus-visible:ring-outline-gray-3" @click="view(m, i)">
+											<img :src="url(img)" alt="Attached image" class="h-24 rounded-3 border border-outline-gray-1 object-cover" loading="lazy" />
+										</button>
+									</div>
+								</div>
+								<span class="text-xs text-ink-gray-4" :title="m.at">{{ working && m.open && !m.dispatched ? "Queued · " : "" }}{{ ago(m.at) }}</span>
+							</li>
+							<li v-else class="flex gap-3">
+								<span class="grid size-6 flex-none place-items-center rounded-full bg-surface-gray-2 text-ink-gray-6" aria-hidden="true"><span class="lucide-bot size-3.5" /></span>
+								<div class="min-w-0 flex-1">
+									<div class="flex items-baseline gap-2 text-sm">
+										<span class="font-medium text-ink-gray-8">Factory</span>
+										<span class="text-xs text-ink-gray-4" :title="m.at">{{ ago(m.at) }}</span>
+									</div>
+									<div class="prose prose-v3 mt-1 max-w-none break-words text-base text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
+									<div v-if="runLinks(m).length" class="mt-2 flex flex-wrap gap-2">
+										<Button
+											v-for="(href, i) in runLinks(m)"
+											:key="href"
+											:label="runLinks(m).length > 1 ? `Run command ${i + 1} in VM terminal` : 'Run in VM terminal'"
+											icon-left="lucide-square-terminal"
+											size="sm"
+											variant="subtle"
+											title="Opens a terminal on the VM with this command typed; Enter runs it"
+											@click="openRun(href)"
+										/>
+									</div>
+								</div>
+							</li>
+						</template>
+						<!-- what the session has done since the user's latest message, oldest first; the spinner below is the current step -->
+						<li v-if="working && done.length" class="flex gap-3">
+							<span class="w-6 flex-none" aria-hidden="true" />
+							<ol class="flex min-w-0 flex-1 flex-col gap-1.5 text-sm text-ink-gray-5" aria-label="Steps so far">
+								<li v-for="(s, i) in done" :key="i" class="flex items-start gap-2">
+									<span class="lucide-check mt-0.5 size-3.5 flex-none text-ink-gray-4" aria-hidden="true" />
+									<span class="min-w-0 flex-1 break-words">{{ s.text }}<span v-if="s.n > 1" class="text-ink-gray-4"> ×{{ s.n }}</span></span>
+									<span class="flex-none text-xs tabular-nums text-ink-gray-4">{{ s.took }}</span>
+								</li>
+							</ol>
+						</li>
+						<!-- an open message: the factory's reply is coming -->
+						<li v-if="pending" class="flex items-center gap-3" role="status">
+							<span class="grid size-6 flex-none place-items-center rounded-full bg-surface-gray-2" aria-hidden="true"><LoadingIndicator class="size-3.5" /></span>
+							<span class="min-w-0 flex-1 text-base text-ink-gray-5">{{ status }}</span>
+							<Button v-if="working" label="Stop" icon-left="lucide-square" size="sm" variant="subtle" :loading="stopping" @click="stop" />
+							<Button v-else-if="idle" label="Nudge" icon-left="lucide-hand" size="sm" variant="subtle" :loading="nudging" @click="nudge" />
+						</li>
+					</ol>
+					<div v-else class="flex flex-col items-start gap-3 pt-2">
+						<p class="text-base text-ink-gray-6">Ask about this PR, or tell the factory what to change on it. It replies here.</p>
+						<div class="flex flex-wrap gap-2">
+							<Button v-for="q in SUGGESTIONS" :key="q" :label="q" size="sm" variant="outline" @click="suggest(q)" />
+						</div>
+					</div>
+				</template>
+			</div>
+
+			<form
+				v-if="tab === 'chat'"
+				class="panel-content relative flex-none px-5 pb-4 pt-2"
+				@submit.prevent="send"
+				@dragover.prevent="dragging = true"
+				@dragleave.self="dragging = false"
+				@drop.prevent="drop"
+			>
+				<!-- scrolled up past a screen's worth: a way back to the latest message -->
+				<Transition enter-from-class="opacity-0 translate-y-1" leave-to-class="opacity-0 translate-y-1">
+					<button
+						v-if="away"
+						type="button"
+						class="absolute -top-11 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full border border-outline-gray-2 bg-surface-elevation-2 text-ink-gray-7 shadow-md transition duration-150 hover:bg-surface-gray-2 focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+						aria-label="Scroll to the latest message"
+						title="Scroll to the latest message"
+						@click="toBottom(true)"
+					>
+						<span class="lucide-arrow-down size-4" aria-hidden="true" />
+					</button>
+				</Transition>
+				<div
+					class="composer flex flex-col rounded-6 border bg-surface-base shadow-sm transition-colors focus-within:border-outline-gray-4"
+					:class="dragging ? 'border-outline-gray-4 bg-surface-gray-1' : 'border-outline-gray-2'"
+				>
+					<div v-if="images.length" class="flex flex-wrap gap-2 px-3 pt-3">
+						<div v-for="(img, i) in images" :key="i" class="relative">
+							<button type="button" class="rounded-3 focus-visible:ring-2 focus-visible:ring-outline-gray-3" aria-label="View image" @click="viewDraft(i)">
+								<img :src="img" alt="Attachment" class="size-14 rounded-3 border border-outline-gray-2 object-cover" />
+							</button>
+							<Button class="absolute -right-2 -top-2" size="sm" variant="outline" icon="lucide-x" label="Remove image" @click="images.splice(i, 1)" />
+						</div>
+					</div>
+					<Textarea
+						ref="input"
+						v-model="text"
+						variant="ghost"
+						:rows="1"
+						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : 'Message the factory about this PR'"
+						aria-label="Message about this PR"
+						@keydown.enter="onEnter"
+						@paste="paste"
+					/>
+					<div class="flex items-center gap-2 px-2 pb-2">
+						<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
+						<Button icon="lucide-paperclip" variant="ghost" label="Attach images" tooltip="Attach images, or paste or drop them" @click="picker.click()" />
+						<span class="ml-auto text-xs text-ink-gray-4 max-sm:hidden">Enter to send, Shift+Enter for a new line</span>
+						<Button type="submit" variant="solid" icon="lucide-arrow-up" label="Send" :loading="sending" :disabled="!text.trim() && !images.length" />
+					</div>
+				</div>
+			</form>
+		</aside>
+
+		<Lightbox v-model:index="viewIndex" :items="viewItems" />
+	</div>
+</template>
+
+<script setup>
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { useLocalStorage, useMutationObserver } from "@vueuse/core";
+import { Badge, Button, LoadingIndicator, TabList, TabTrigger, Tabs, Textarea, toast } from "frappe-ui";
+
+import Lightbox from "./Lightbox.vue";
+import { useNudge } from "../nudge.js";
+import { useAttachments } from "../attachments.js";
+import { COLUMN_ICONS, PR_STATE, TONE_CLASS, ago, compactingLine, elapsed, md, post, prLabel, prLive, prSteps } from "../data.js";
+
+const props = defineProps({
+	pr: { type: Object, required: true },
+	allCards: { type: Array, required: true },
+	fid: { type: String, required: true },
+	step: { type: Object, default: null }, // the session's current tool call, from session_step in board.py
+	idle: { type: Boolean, default: false }, // the session is up but nothing waits on the board: Nudge wakes it
+	compacting: { type: Boolean, default: false }, // the session is compacting its context, quiet for a minute or two
+	permit: { type: Boolean, default: false }, // the session waits on a permission prompt, answered at the top of the board
+});
+const emit = defineEmits(["close", "open-card", "changed"]);
+const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"));
+
+const panel = ref(null);
+const steps = computed(() => prSteps(props.pr));
+const live = computed(() => prLive(props.pr));
+const cards = computed(() => props.allCards.filter((c) => props.pr.cards?.includes(c.id)));
+const liveText = computed(() => {
+	const last = steps.value.at(-1);
+	if (props.pr.state !== "looping") return "The factory is opening this PR";
+	const rounds = steps.value.filter((s) => s.pass === "fixed-and-pushed").length;
+	return `Loop running${rounds ? `, ${rounds} round${rounds === 1 ? "" : "s"} of fixes so far` : ""}. Last pass ${ago(last?.at)}; CI and the review bot re-run on each push.`;
+});
+
+// Activity or Chat, and wide or not, as the user last left them
+const tab = useLocalStorage("factory-pr-tab", "activity");
+const wide = useLocalStorage("factory-pr-wide", false);
+const scroller = ref(null);
+// more than about a screen above the bottom shows the scroll-down button
+const away = ref(false);
+// at the bottom (within a line or two): only then do new messages pull the chat down
+const atBottom = ref(true);
+// Each `! command` block in a factory reply (something the session can't run itself) gets a button under the reply:
+// the Mac opens a terminal on the VM with the command typed (board.py run), and the result comes back to this chat.
+const runLinks = (m) =>
+	[...md(m.text).matchAll(/<pre>([\s\S]*?)<\/pre>/g)]
+		.filter(([, inner]) => inner.replace(/<[^>]+>/g, "").startsWith("! "))
+		.map((_, n) => `factory-vm://run?${new URLSearchParams({ fid: props.fid, key: props.pr.key, cid: m.cid, n })}`);
+const openRun = (href) => (window.location.href = href);
+// a long chat renders its latest messages only: hundreds of them made opening and polling slow on a phone
+const RECENT = 40;
+const shown = ref(RECENT);
+watch(() => props.pr.key, () => (shown.value = RECENT));
+const shownChat = computed(() => props.pr.chat?.slice(-shown.value) || []);
+const hiddenCount = computed(() => (props.pr.chat?.length || 0) - shownChat.value.length);
+// older messages go on top; keep what the user was reading where it was
+function showEarlier() {
+	const el = scroller.value;
+	const before = el.scrollHeight - el.scrollTop;
+	shown.value += 100;
+	nextTick(() => (el.scrollTop = el.scrollHeight - before));
+}
+// the chat reads bottom up: open it at the latest message, and follow new ones
+const toBottom = (smooth) => scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+// a string, not an array: the board polls a fresh pr object, and a fresh array would count as a change every poll
+watch(
+	() => `${tab.value}|${props.pr.key}`,
+	() => tab.value === "chat" && nextTick(() => toBottom()),
+	{ immediate: true },
+);
+// anything new at the bottom (a message, a step, the status line, an image loading) pulls the chat down while the user
+// is reading the bottom; scrolled up, it stays put
+const follow = () => tab.value === "chat" && atBottom.value && toBottom();
+useMutationObserver(scroller, follow, { childList: true, subtree: true, characterData: true });
+const onScroll = () => {
+	const el = scroller.value;
+	const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+	atBottom.value = gap < 80;
+	away.value = tab.value === "chat" && gap > el.clientHeight * 0.75;
+};
+watch(tab, () => {
+	away.value = false;
+	atBottom.value = true;
+});
+
+// The PR's chat: the board's watcher hands each message to the factory session, which replies with `board.py pr --say`
+// an unsent message stays per board and PR, so leaving the chat never loses it
+const drafts = useLocalStorage("factory-pr-drafts", {});
+const draftKey = computed(() => `${props.fid}/${props.pr.key}`);
+const text = computed({
+	get: () => drafts.value[draftKey.value] ?? "",
+	set: (value) => {
+		if (value) drafts.value[draftKey.value] = value;
+		else delete drafts.value[draftKey.value];
+	},
+});
+const sending = ref(false);
+const picker = ref(null);
+const input = ref(null);
+const dragging = ref(false);
+const { images, addFiles, pick, paste } = useAttachments();
+const SUGGESTIONS = ["What's left on this PR?", "Why is CI failing?", "Rebase it on the base branch", "Tighten the description"];
+function suggest(q) {
+	text.value = q;
+	nextTick(() => input.value?.$el?.querySelector("textarea")?.focus());
+}
+function drop(e) {
+	dragging.value = false;
+	addFiles(e.dataTransfer?.files || []);
+}
+// chat keys: Enter sends, Shift+Enter breaks the line, and Enter while an IME is composing stays the IME's
+function onEnter(e) {
+	if (e.shiftKey || e.isComposing) return;
+	e.preventDefault();
+	send();
+}
+const pending = computed(() => props.pr.chat?.findLast((m) => m.open));
+// the session takes open messages one at a time: one it has picked up means it's working, the rest wait behind it
+const working = computed(() => props.pr.chat?.some((m) => m.open && m.dispatched));
+const queued = computed(() => props.pr.chat?.filter((m) => m.open && !m.dispatched).length || 0);
+// finished steps (all but the current one), repeats folded into ×n, each with how long it took
+const done = computed(() => {
+	const all = props.step?.steps || [];
+	const out = [];
+	all.slice(0, -1).forEach((s, i) => {
+		const secs = Math.max(0, Math.round((new Date(all[i + 1].at) - new Date(s.at)) / 1000));
+		const last = out.at(-1);
+		if (last?.text === s.text) {
+			last.n++;
+			last.secs += secs;
+		} else out.push({ text: s.text, n: 1, secs });
+	});
+	return out.map((s) => ({ ...s, took: s.secs < 60 ? `${s.secs}s` : `${Math.floor(s.secs / 60)}m ${s.secs % 60}s` }));
+});
+// one per panel, so it doesn't flip on every poll
+const roasting = ["Beans in the drum…", "Roasting it…", "Medium roast in progress…", "Listening for first crack…"][Math.floor(Math.random() * 4)];
+const compactLine = compactingLine();
+const status = computed(() =>
+	working.value && props.permit
+		? "On hold: the factory needs your OK to run a command. Answer it at the top of the board."
+		: working.value && props.compacting
+		? `${compactLine} Back in a minute or two.`
+		: working.value
+		? `${props.step?.text ? `${props.step.text} · ${elapsed(props.step.at)}.` : roasting}${queued.value ? ` Your next order${queued.value > 1 ? "s are" : " is"} up after this batch.` : ""}`
+		: props.idle
+			? "Order's in, but the roaster's idle: it stopped before reading this."
+			: "Order's in. Waiting for the roaster to pick it up…",
+);
+const stopping = ref(false);
+async function stop() {
+	stopping.value = true;
+	try {
+		await post(props.fid, "pr-stop", { key: props.pr.key });
+		emit("changed");
+	} catch (e) {
+		toast.error(e.message);
+	} finally {
+		stopping.value = false;
+	}
+}
+const url = (file) => `/f/${props.fid}/${file}`;
+async function send() {
+	if ((!text.value.trim() && !images.value.length) || sending.value) return;
+	sending.value = true;
+	atBottom.value = true; // what you send shows, wherever you were in the chat
+	toBottom(true);
+	try {
+		await post(props.fid, "pr-chat", { key: props.pr.key, text: text.value, images: images.value });
+		text.value = "";
+		images.value = [];
+		emit("changed");
+	} catch (e) {
+		toast.error(e.message);
+	} finally {
+		sending.value = false;
+	}
+}
+
+const viewItems = ref([]);
+const viewIndex = ref(null);
+function viewDraft(i) {
+	viewItems.value = images.value.map((src) => ({ src, caption: "Not sent yet" }));
+	viewIndex.value = i;
+}
+function view(m, i) {
+	viewItems.value = m.images.map((f) => ({ src: url(f), caption: m.by === "user" ? "Attached by you" : "Attached by the factory", sub: ago(m.at) }));
+	viewIndex.value = i;
+}
+
+onMounted(() => panel.value?.focus({ preventScroll: true }));
+watch(() => props.pr.key, () => nextTick(() => panel.value?.focus({ preventScroll: true })));
+</script>
+
+<style scoped>
+/* the composer grows with what you type, up to a third of the screen */
+.composer :deep(textarea) {
+	field-sizing: content;
+	min-height: 2.75rem;
+	max-height: 33vh;
+	resize: none;
+}
+/* the ghost variant leaves the placeholder at the browser's dark default */
+.composer :deep(textarea::placeholder) {
+	@apply text-ink-gray-4;
+}
+</style>

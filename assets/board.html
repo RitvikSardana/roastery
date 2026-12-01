@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory Board</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='2' width='4' height='12' rx='1' fill='%23525252'/%3E%3Crect x='6' y='2' width='4' height='8' rx='1' fill='%23525252'/%3E%3Crect x='11' y='2' width='4' height='5' rx='1' fill='%23525252'/%3E%3C/svg%3E">
+<style>
+	:root {
+		--surface: #f8f8f8; --card: #fff; --column: #f3f3f3; --outline: #ededed; --outline-strong: #dcdcdc;
+		--ink-9: #171717; --ink-7: #525252; --ink-5: #7c7c7c;
+		--gray-bg: #ededed; --gray-ink: #525252;
+		--green-bg: #e4faeb; --green-ink: #137949;
+		--orange-bg: #fff1e7; --orange-ink: #a73d0c;
+		--red-bg: #fff0f0; --red-ink: #b52a2a;
+		--blue-bg: #e6f4ff; --blue-ink: #0b62b2;
+		--solid: #171717; --solid-ink: #fff;
+		--scrim: rgba(0, 0, 0, .25);
+		--shadow: 0 10px 40px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .06);
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme="light"]) {
+			--surface: #0f0f0f; --card: #1c1c1c; --column: #171717; --outline: #2a2a2a; --outline-strong: #3a3a3a;
+			--ink-9: #f3f3f3; --ink-7: #c4c4c4; --ink-5: #8c8c8c;
+			--gray-bg: #2a2a2a; --gray-ink: #c4c4c4;
+			--green-bg: #10301f; --green-ink: #7fdba5;
+			--orange-bg: #3a2111; --orange-ink: #ffb27a;
+			--red-bg: #3a1515; --red-ink: #ff9b9b;
+			--blue-bg: #0f2a42; --blue-ink: #8cc8ff;
+			--solid: #f3f3f3; --solid-ink: #171717;
+			--scrim: rgba(0, 0, 0, .55);
+			--shadow: 0 10px 40px rgba(0, 0, 0, .6);
+		}
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--surface); color: var(--ink-9); font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+	button, select, textarea { font: inherit; color: inherit; }
+	header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 16px; border-bottom: 1px solid var(--outline); }
+	h1 { margin: 0; font-size: 16px; font-weight: 600; }
+	header { align-items: center; }
+	.back { width: 100%; color: var(--ink-5); font-size: 13px; text-decoration: none; }
+	.back:hover { color: var(--ink-9); }
+	.working { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--blue-ink); }
+	.pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--blue-ink); animation: pulse 1.6s ease-in-out infinite; }
+	@keyframes pulse { 50% { opacity: .3; } }
+	@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+	.meta { color: var(--ink-5); font-size: 13px; font-variant-numeric: tabular-nums; }
+	main { display: flex; gap: 12px; padding: 16px; overflow-x: auto; align-items: flex-start; }
+	.col { flex: 1 0 190px; min-width: 190px; background: var(--column); border-radius: 12px; padding: 8px; }
+	.col h2 { display: flex; justify-content: space-between; margin: 4px 6px 8px; font-size: 13px; font-weight: 600; color: var(--ink-7); }
+	.col h2 span { color: var(--ink-5); font-weight: 500; font-variant-numeric: tabular-nums; }
+	.card { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--outline); border-radius: 10px; padding: 10px; margin-bottom: 8px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+	.card:hover { border-color: var(--outline-strong); box-shadow: 0 1px 3px rgba(0, 0, 0, .06); }
+	.card:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 1px; }
+	.card[aria-current="true"] { border-color: var(--ink-5); }
+	.card .title { font-weight: 500; }
+	.card .id, .card .counts { color: var(--ink-5); font-size: 12px; margin-top: 2px; }
+	.card .counts .open { color: var(--orange-ink); }
+	.card .spec { color: var(--ink-7); font-size: 12px; margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top; border-radius: 6px; margin-top: 8px; border: 1px solid var(--outline); }
+	.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+	.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--gray-bg); color: var(--gray-ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.tag b { font-weight: 500; opacity: .7; margin-right: 4px; }
+	.empty { color: var(--ink-5); font-size: 12px; padding: 6px; }
+	.error { margin: 16px; color: var(--red-ink); }
+
+	/* side panel */
+	.scrim { position: fixed; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
+	.panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(600px, 100vw); background: var(--card); border-left: 1px solid var(--outline); box-shadow: var(--shadow); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .22s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .22s; visibility: hidden; }
+	body.open .scrim { opacity: 1; pointer-events: auto; }
+	body.open .panel { transform: none; visibility: visible; transition-delay: 0s; }
+	.panel-head { display: flex; gap: 12px; align-items: flex-start; padding: 16px 16px 12px; border-bottom: 1px solid var(--outline); }
+	.panel-head h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+	.panel-head .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; color: var(--ink-5); font-size: 13px; }
+	.pill { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--gray-bg); color: var(--gray-ink); }
+	.green { background: var(--green-bg); color: var(--green-ink); }
+	.orange { background: var(--orange-bg); color: var(--orange-ink); }
+	.red { background: var(--red-bg); color: var(--red-ink); }
+	.blue { background: var(--blue-bg); color: var(--blue-ink); }
+	.icon-btn { margin-left: auto; flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-7); cursor: pointer; font-size: 18px; line-height: 1; }
+	.icon-btn:hover { background: var(--gray-bg); }
+	select { height: 28px; padding: 0 8px; border: 1px solid var(--outline-strong); border-radius: 8px; background: var(--card); font-size: 13px; }
+	.panel-body { flex: 1; overflow-y: auto; padding: 4px 16px 16px; }
+	.panel-body h3 { margin: 20px 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-7); }
+	.desc { white-space: pre-wrap; color: var(--ink-9); overflow-wrap: anywhere; }
+	.muted { color: var(--ink-5); font-size: 13px; }
+	.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+	.shots a { display: block; color: inherit; text-decoration: none; }
+	.shots img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--outline); }
+	.shots .cap { font-size: 12px; color: var(--ink-5); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.timeline { list-style: none; margin: 0; padding: 0; }
+	.event { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; font-size: 13px; color: var(--ink-7); }
+	.event .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--outline-strong); transform: translateY(-1px); }
+	.event time, .comment time { color: var(--ink-5); font-size: 12px; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.comment { border: 1px solid var(--outline); border-radius: 10px; margin: 8px 0; overflow: hidden; }
+	.comment .head { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: var(--column); border-bottom: 1px solid var(--outline); font-size: 13px; }
+	.comment .head b { font-weight: 600; }
+	.comment .text { padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+	.comment .replies { border-top: 1px solid var(--outline); padding: 4px 10px 6px 22px; }
+	.comment .reply { padding: 4px 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+	.comment .reply b { font-weight: 600; margin-right: 6px; }
+	.composer { border-top: 1px solid var(--outline); padding: 12px 16px 16px; background: var(--card); }
+	.composer textarea { display: block; width: 100%; min-height: 76px; resize: vertical; padding: 8px 10px; border: 1px solid var(--outline-strong); border-radius: 8px; background: var(--surface); }
+	.composer textarea:focus, select:focus { outline: 2px solid var(--blue-ink); outline-offset: -1px; }
+	.composer .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+	.composer label { font-size: 13px; color: var(--ink-7); display: flex; gap: 6px; align-items: center; }
+	.composer .hint { font-size: 12px; color: var(--ink-5); }
+	.btn { margin-left: auto; height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--solid); color: var(--solid-ink); font-weight: 500; cursor: pointer; transition: transform .1s; }
+	.btn:active { transform: scale(.97); }
+	.btn:disabled { opacity: .45; cursor: default; transform: none; }
+	.composer .status { font-size: 12px; color: var(--red-ink); margin-top: 6px; min-height: 1em; }
+	@media (max-width: 640px) {
+		main { flex-direction: column; overflow-x: visible; }
+		.col { flex: none; width: 100%; }
+		.shots { grid-template-columns: 1fr; }
+	}
+	@media (prefers-reduced-motion: reduce) { .panel, .scrim { transition: none; } }
+</style>
+</head>
+<body>
+<header><a class="back" id="back" href="/" hidden>← All features</a><h1 id="feature">Factory board</h1><span class="pill" id="state" hidden></span><span class="meta" id="meta"></span></header>
+<div id="error" class="error" hidden></div>
+<main id="board"></main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="p-title">
+	<div class="panel-head">
+		<div style="min-width: 0">
+			<h2 id="p-title"></h2>
+			<div class="sub">
+				<span id="p-id"></span>
+				<span class="pill" id="p-col"></span>
+				<label class="muted">Move to <select id="p-move" aria-label="Move card to"></select></label>
+			</div>
+		</div>
+		<button class="icon-btn" id="p-close" aria-label="Close">✕</button>
+	</div>
+	<div class="panel-body" id="p-body"></div>
+	<form class="composer" id="composer">
+		<textarea id="c-text" placeholder="Leave a comment. The agents will pick it up, fix it and reply here." aria-label="Comment"></textarea>
+		<div class="row">
+			<label>Then move card to <select id="c-col"></select></label>
+			<span class="hint">⌘↵ to send</span>
+			<button class="btn" id="c-send" type="submit" disabled>Comment</button>
+		</div>
+		<div class="status" id="c-status" role="status"></div>
+	</form>
+</aside>
+
+<script>
+	const $ = (id) => document.getElementById(id);
+	const tone = (t) =>
+		/\b(0|no) issues\b/i.test(t) ? "green"
+		: /\b(fail|failed|error|blocked|broken|high)\b/i.test(t) ? "red"
+		: /\b(issue|issues|flaky|medium|todo|skipped|partial)\b/i.test(t) ? "orange"
+		: /\b(green|pass|passed|done|fixed|built|ok|clean|resolved)\b/i.test(t) ? "green" : "";
+	const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k != null)); return e; };
+	const when = (iso) => {
+		const d = new Date(iso), s = (Date.now() - d) / 1000;
+		return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : d.toLocaleDateString();
+	};
+	const since = (iso) => { const m = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`; };
+	const timeEl = (iso) => { const t = el("time", null, when(iso)); t.dateTime = iso; t.title = iso.replace("T", " "); return t; };
+	const who = (agent, card) => agent.split(":").filter((p) => p !== card.id).join(" ");
+	const openCount = (c) => (c.comments || []).filter((m) => m.open).length;
+
+	let data = null, last = "", current = null, lastCard = "";
+
+	async function load() {
+		try {
+			const res = await fetch("board.json", { cache: "no-store" });
+			const text = await res.text();
+			$("error").hidden = true;
+			if (text === last) { render(); return; }
+			last = text;
+			data = JSON.parse(text);
+			render();
+			if (current) renderPanel();
+		} catch (e) {
+			$("error").hidden = false;
+			$("error").textContent = "Can't read board.json: " + e.message;
+		}
+	}
+
+	function render() {
+		$("feature").textContent = data.feature || "Factory board";
+		$("back").hidden = !location.pathname.startsWith("/f/");
+		$("state").hidden = !data.state;
+		$("state").textContent = data.state + (data.status ? ` · ${data.status}` : "");
+		$("state").className = "pill " + ({ running: "blue", done: "green", failed: "red", paused: "orange" }[data.state] || "");
+		document.title = (data.feature ? data.feature + " · " : "") + "Factory Board";
+		const done = data.cards.filter((c) => c.column === "Done").length;
+		const open = data.cards.reduce((n, c) => n + openCount(c), 0);
+		const latest = data.cards.map((c) => c.updated || "").sort().pop();
+		$("meta").textContent = `${done}/${data.cards.length} done` + (open ? ` · ${open} open comments` : "") + (latest ? ` · updated ${when(latest)}` : "");
+		for (const sel of [$("p-move"), $("c-col")]) {
+			if (sel.options.length) continue;
+			if (sel === $("c-col")) sel.append(new Option("Don't move", ""));
+			for (const name of data.columns) sel.append(new Option(name, name));
+		}
+		$("board").replaceChildren(...data.columns.map((name) => {
+			const cards = data.cards.filter((c) => c.column === name);
+			const h = el("h2", null, name, el("span", null, String(cards.length)));
+			const col = el("section", "col", h);
+			if (!cards.length) col.append(el("div", "empty", "Nothing here"));
+			for (const c of cards) col.append(cardEl(c));
+			return col;
+		}));
+	}
+
+	function cardEl(c) {
+		const card = el("button", "card", el("div", "title", c.title), el("div", "id", c.id));
+		card.type = "button";
+		card.setAttribute("aria-current", String(c.id === current));
+		card.onclick = () => openPanel(c.id);
+		if (c.spec) card.append(el("div", "spec", c.spec));
+		const shots = c.shots || [];
+		if (shots.length) {
+			const img = el("img");
+			img.src = shots[shots.length - 1].file; img.alt = ""; img.loading = "lazy";
+			card.append(img);
+		}
+		const tags = c.tags || [];
+		if (tags.length) {
+			const row = el("div", "tags");
+			for (const t of tags.slice(-3)) {
+				const chip = el("span", "tag " + tone(t.tag), el("b", null, who(t.agent, c)), t.tag);
+				chip.title = `${t.agent} · ${t.at.replace("T", " ")}`;
+				row.append(chip);
+			}
+			if (tags.length > 3) row.append(el("span", "tag", `+${tags.length - 3}`));
+			card.append(row);
+		}
+		for (const w of c.working || []) card.append(el("div", "working", el("span", "pulse"), `${who(w.agent, c)} working · ${since(w.since)}`));
+		const n = (c.comments || []).filter((m) => !m.reply_to).length, o = openCount(c);
+		if (n || shots.length) {
+			const counts = el("div", "counts");
+			if (n) counts.append(`${n} comment${n > 1 ? "s" : ""}`, o ? el("span", "open", ` (${o} open)`) : "");
+			if (n && shots.length) counts.append(" · ");
+			if (shots.length) counts.append(`${shots.length} screenshot${shots.length > 1 ? "s" : ""}`);
+			card.append(counts);
+		}
+		return card;
+	}
+
+	function openPanel(id) {
+		current = id;
+		lastCard = "";
+		if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+		document.body.classList.add("open");
+		renderPanel();
+		render();
+		setTimeout(() => $("c-text").focus(), 50);
+	}
+
+	function closePanel() {
+		current = null;
+		document.body.classList.remove("open");
+		history.replaceState(null, "", location.pathname);
+		render();
+	}
+
+	function renderPanel() {
+		const c = data && data.cards.find((x) => x.id === current);
+		if (!c) return;
+		const json = JSON.stringify(c);
+		if (json === lastCard) return; // keep scroll position while nothing changed
+		lastCard = json;
+		$("p-title").textContent = c.title;
+		$("p-id").textContent = c.id;
+		$("p-col").textContent = c.column;
+		$("p-move").value = c.column;
+		if (!$("c-col").dataset.touched) $("c-col").value = "Feedback";
+
+		const body = [];
+		body.push(el("h3", null, "Description"), c.spec ? el("div", "desc", c.spec) : el("div", "muted", "No description yet."));
+
+		body.push(el("h3", null, "Screenshots"));
+		const shots = c.shots || [];
+		if (!shots.length) body.push(el("div", "muted", "Screenshots appear here once the card is built."));
+		else body.push(el("div", "shots", ...shots.map((s) => {
+			const img = el("img"); img.src = s.file; img.alt = s.caption || "screenshot"; img.loading = "lazy";
+			const a = el("a", null, img, el("div", "cap", s.caption ? `${s.caption} · ${who(s.by, c)}` : who(s.by, c)));
+			a.href = s.file; a.target = "_blank"; a.rel = "noopener";
+			return a;
+		})));
+
+		body.push(el("h3", null, "Activity"));
+		const items = [
+			...(c.tags || []).map((t) => ({ at: t.at, kind: "tag", t })),
+			...(c.comments || []).filter((m) => !m.reply_to).map((m) => ({ at: m.at, kind: "comment", m })),
+		].sort((a, b) => a.at.localeCompare(b.at));
+		if (!items.length) body.push(el("div", "muted", "No activity yet."));
+		const list = el("ul", "timeline");
+		for (const it of items) {
+			if (it.kind === "tag") {
+				list.append(el("li", "event", el("span", "dot"), el("span", null, el("b", null, who(it.t.agent, c)), " ", el("span", "tag " + tone(it.t.tag), it.t.tag)), timeEl(it.t.at)));
+				continue;
+			}
+			const m = it.m;
+			const state = m.open ? el("span", "pill orange", "open") : el("span", "pill green", "resolved");
+			const box = el("li", "comment",
+				el("div", "head", el("b", null, m.by), state, timeEl(m.at)),
+				el("div", "text", m.text));
+			const replies = (c.comments || []).filter((r) => r.reply_to === m.cid);
+			if (replies.length) box.append(el("div", "replies", ...replies.map((r) => el("div", "reply", el("b", null, who(r.by, c)), r.text, " ", timeEl(r.at)))));
+			list.append(box);
+		}
+		body.push(list);
+		$("p-body").replaceChildren(...body);
+	}
+
+	async function post(path, payload) {
+		const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+		const out = await res.json().catch(() => ({}));
+		if (!res.ok) throw new Error(out.error || res.statusText);
+		return out;
+	}
+
+	$("c-text").addEventListener("input", () => { $("c-send").disabled = !$("c-text").value.trim(); });
+	$("c-text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("composer").requestSubmit(); });
+	$("c-col").addEventListener("change", () => { $("c-col").dataset.touched = "1"; });
+	$("composer").addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const text = $("c-text").value.trim();
+		if (!text || !current) return;
+		$("c-send").disabled = true;
+		$("c-status").textContent = "";
+		try {
+			await post("api/comment", { id: current, text, column: $("c-col").value });
+			$("c-text").value = "";
+			await load();
+		} catch (err) {
+			$("c-status").textContent = "Couldn't send: " + err.message + ". Is `board.py serve` running?";
+			$("c-send").disabled = false;
+		}
+	});
+	$("p-move").addEventListener("change", async () => {
+		try { await post("api/move", { id: current, column: $("p-move").value }); await load(); }
+		catch (err) { $("c-status").textContent = "Couldn't move: " + err.message; }
+	});
+	$("p-close").onclick = closePanel;
+	$("scrim").onclick = closePanel;
+	document.addEventListener("keydown", (e) => { if (e.key === "Escape" && current) closePanel(); });
+
+	const fromHash = () => {
+		const id = decodeURIComponent(location.hash.slice(1));
+		if (id && data && data.cards.some((c) => c.id === id)) { if (id !== current) openPanel(id); }
+		else if (current) closePanel();
+	};
+	window.addEventListener("hashchange", fromHash);
+	load().then(fromHash);
+	setInterval(load, 2000);
+</script>
+</body>
+</html>
