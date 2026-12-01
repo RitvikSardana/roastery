@@ -21,21 +21,45 @@
 
 			<div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto [&>*]:shrink-0">
 				<SidebarSection label="Features" collapsible>
-					<SidebarItem
-						v-for="f in features"
-						:key="f.fid"
-						:label="f.feature"
-						:icon="['running', 'working'].includes(f.state) ? 'lucide-loader' : f.state === 'done' ? 'lucide-circle-check' : 'lucide-kanban'"
-						:route="`/f/${f.fid}`"
-						:active="route.path === `/f/${f.fid}`"
-					>
-						<template #suffix>
-							<Badge v-if="f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2 mr-2" :aria-label="`${f.needs.length} waiting for you`" />
-							<Badge v-else-if="f.open_comments" :label="f.open_comments" class="ml-2 mr-2" :aria-label="`${f.open_comments} comments waiting on agents`" />
-							<span v-else-if="f.working?.length" class="factory-pulse ml-2 mr-2.5 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
-						</template>
-					</SidebarItem>
-					<div v-if="!features.length" class="px-2 py-1 text-sm text-ink-gray-5">No features yet</div>
+					<div v-for="f in active" :key="f.fid" class="group relative">
+						<SidebarItem
+							:label="f.feature"
+							:icon="['running', 'working'].includes(f.state) ? 'lucide-loader' : f.state === 'done' ? 'lucide-circle-check' : 'lucide-kanban'"
+							:route="`/f/${f.fid}`"
+							:active="route.path === `/f/${f.fid}`"
+						>
+							<template #suffix>
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2 mr-8" :aria-label="`${f.needs.length} waiting for you`" />
+								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2 mr-8" :aria-label="`${f.open_comments} comments waiting on agents`" />
+								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 mr-8 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+							</template>
+						</SidebarItem>
+						<!-- always visible on touch, on hover or focus with a mouse -->
+						<Dropdown :options="[{ label: f.archived ? 'Unarchive' : 'Archive', icon: f.archived ? 'lucide-archive-restore' : 'lucide-archive', onClick: () => archive(f) }]" align="end">
+							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:focus:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
+						</Dropdown>
+					</div>
+					<div v-if="!active.length" class="px-2 py-1 text-sm text-ink-gray-5">No features yet</div>
+				</SidebarSection>
+				<SidebarSection v-if="archived.length" label="Archived" collapsible v-model:collapsed="archivedClosed">
+					<div v-for="f in archived" :key="f.fid" class="group relative">
+						<SidebarItem
+							:label="f.feature"
+							:icon="['running', 'working'].includes(f.state) ? 'lucide-loader' : f.state === 'done' ? 'lucide-circle-check' : 'lucide-kanban'"
+							:route="`/f/${f.fid}`"
+							:active="route.path === `/f/${f.fid}`"
+						>
+							<template #suffix>
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2 mr-8" :aria-label="`${f.needs.length} waiting for you`" />
+								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2 mr-8" :aria-label="`${f.open_comments} comments waiting on agents`" />
+								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 mr-8 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+							</template>
+						</SidebarItem>
+						<!-- always visible on touch, on hover or focus with a mouse -->
+						<Dropdown :options="[{ label: f.archived ? 'Unarchive' : 'Archive', icon: f.archived ? 'lucide-archive-restore' : 'lucide-archive', onClick: () => archive(f) }]" align="end">
+							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:focus:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
+						</Dropdown>
+					</div>
 				</SidebarSection>
 			</div>
 			<SidebarItem :label="themeInfo().label" :icon="themeInfo().icon" @click="cycleTheme" />
@@ -45,19 +69,23 @@
 </template>
 
 <script setup>
-import { computed, inject } from "vue";
+import { computed, inject, ref } from "vue";
 import { useRoute } from "vue-router";
-import { Badge, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection } from "frappe-ui";
+import { Badge, Button, Dropdown, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection } from "frappe-ui";
 
-import { cycleTheme, themeInfo } from "../data.js";
+import { cycleTheme, postJSON, themeInfo } from "../data.js";
 
 defineProps({ drawer: Boolean });
 const route = useRoute();
 const hub = inject("hub");
 const features = computed(() => hub.data.value?.features || []);
-const waiting = computed(() => features.value.reduce((n, f) => n + (f.needs?.length || 0), 0));
+const active = computed(() => features.value.filter((f) => !f.archived));
+const archived = computed(() => features.value.filter((f) => f.archived));
+const archivedClosed = ref(true);
+const archive = (f) => postJSON("/api/archive", { fid: f.fid, on: !f.archived }).then(hub.reload);
+const waiting = computed(() => active.value.reduce((n, f) => n + (f.needs?.length || 0), 0));
 const subtitle = computed(() => {
-	const working = features.value.reduce((n, f) => n + (f.working?.length || 0), 0);
-	return working ? `${working} agent${working === 1 ? "" : "s"} working` : `${features.value.length} feature${features.value.length === 1 ? "" : "s"}`;
+	const working = active.value.reduce((n, f) => n + (f.working?.length || 0), 0);
+	return working ? `${working} agent${working === 1 ? "" : "s"} working` : `${active.value.length} feature${active.value.length === 1 ? "" : "s"}`;
 });
 </script>

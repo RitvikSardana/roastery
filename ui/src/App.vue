@@ -24,9 +24,5 @@ watch(() => route.fullPath, () => (drawerOpen.value = false));
 
 const hub = usePoll(() => "/api/hub");
 provide("hub", hub);
-// a pinned tab shows how many things wait for you: "(3) Factory"
-watchEffect(() => {
-	const n = (hub.data.value?.features || []).reduce((sum, f) => sum + (f.needs?.length || 0), 0);
-	document.title = (n ? `(${n}) ` : "") + pageTitle.value;
-});
+watchEffect(() => (document.title = pageTitle.value));
 </script>

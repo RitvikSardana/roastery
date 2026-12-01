@@ -226,7 +226,7 @@ import PrDots from "../components/PrDots.vue";
 import { NEED_KIND, PR_STATE, STATE_THEME, ago, author, cycleTheme, drawerOpen, elapsed, isMobile, mdLine, pace, prLabel, themeInfo, tone, who } from "../data.js";
 
 const hub = inject("hub"); // App.vue polls the hub once for this page, the sidebar and the tab title
-const features = computed(() => hub.data.value?.features || []);
+const features = computed(() => (hub.data.value?.features || []).filter((f) => !f.archived));
 const inbox = computed(() => features.value.flatMap((f) => (f.needs || []).map((n) => ({ ...n, f }))));
 
 const filter = ref("all");
