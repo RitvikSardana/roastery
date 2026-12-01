@@ -325,8 +325,7 @@ UI also updates the UI matrix (**The UI matrix is never stale**, above) before t
 `--say` just adds a message), and restart the watcher. A board nobody has watched for half an hour opens a session for a new chat message by itself (`$B/start.sh`). The chat renders markdown, so write the reply to be scanned: lead with the answer, short
 paragraphs, a list for options or steps, `code` for names and paths, a fenced block for code. Never one long paragraph.
 
-**A PR chat with its own session.** On a new feature every PR's chat has a session of its own, and the user can give
-one to any other PR from its panel. The board starts it on the first message and resumes it after a reboot. Your
+**A PR chat with its own session.** Every PR's chat has a session of its own. The board starts it on the first message and resumes it after a reboot. Your
 watcher and `cli ask` then never report that chat: leave it alone. When you are that session:
 - Run `board.py watch --board $B --pr <key>` in the background instead of the board's watcher. It reports only that
   PR's `pr_chat` and `mark_ready`. Everything in **PR chat** above holds, with this watcher.
@@ -336,8 +335,11 @@ watcher and `cli ask` then never report that chat: leave it alone. When you are 
 - Other sessions use this bench at the same time. Edit in the app's checkout only while it is on this PR's branch;
   otherwise work in a worktree of the branch (`git worktree add`), never `git switch` in the shared checkout. Migrate
   only under the lock (**Serialized migrations**).
-- Tell the rest of the feature what it must know (a decision, a changed API, a new PR) in one line:
-  `cli pr --board $B --key <key> --text "…"`.
+- Tell the rest of the feature what it must know (a decision, a changed API, a new PR, a push that changes what
+  another PR builds on) in one line: `cli pr --board $B --key <key> --tell "…"`. The board's session hears it.
+- When you are the board's session, your watcher reports these as `"pr_update"` (the PR's key and the lines). You
+  keep track of the whole feature: pass on what another PR needs to its chat (`cli pr --key <other> --say "…"`),
+  move or comment the cards it touches, and save a decision as a note. Nothing to do: restart the watcher.
 
 **Topics.** A topic is a side conversation on the board that is not about one PR ("Meta app setup", "Token expiry
 design"). The user opens one from the board's Topics menu; each has a session of its own, and the board's watcher never

@@ -107,13 +107,11 @@ def chat(root, key, kind="prs"):
 
 
 def two_prs(name):
-	"""A board with a card and two PRs: pr1's chat has its own session, pr2's is the board's."""
+	"""A board with a card and two PRs."""
 	root = new_board(name)
 	cli("card", "--board", root, "--id", "a", "--title", "A")
 	cli("pr", "--board", root, "--key", "pr1", "--title", "One")
 	cli("pr", "--board", root, "--key", "pr2", "--title", "Two")
-	with board.board(root) as data:
-		data["prs"][0]["own_session"] = True
 	return root
 
 
@@ -208,10 +206,6 @@ def test_stopped():
 	cli("pr", "--board", root, "--key", "pr1", "--state", "merged")
 	with board.board(root, write=False) as data:
 		assert not board.stopped(root, data, alive=False)
-	with edit(root) as data:
-		data["prs"][0]["chat"] = [{"cid": "m1", "by": "user", "text": "hi", "at": board.now(), "open": True}]
-	with board.board(root, write=False) as data:
-		assert board.stopped(root, data, alive=False)
 
 
 def test_revive_resumes_the_saved_session():
@@ -255,9 +249,6 @@ def test_revive_without_a_session_id_starts_fresh():
 
 
 def test_own_session():
-	assert not board.own_session({}, {"key": "a"})
-	assert board.own_session({}, {"key": "a", "own_session": True})
-	assert board.own_session({"pr_sessions": True}, {"key": "a"})  # every PR of a new feature
 	assert board.watch_cmd("/b") == "board.py watch --board /b" and board.watch_cmd("/b", "pr-x") == "board.py watch --board /b --pr x"
 
 
@@ -266,9 +257,9 @@ def test_watchers_split_the_chats():
 	say(root, "pr1", "for the PR's own session")
 	say(root, "pr2", "for the board's session")
 	cli("comment", "--board", root, "--id", "a", "--text", "a card comment")
-	# the board's watcher: the comment and pr2's chat, never pr1's
+	# the board's watcher: the comment, never a PR's chat
 	found = json.loads(cli("watch", "--board", root))
-	assert [e["pr_chat"]["key"] for e in found if "pr_chat" in e] == ["pr2"], found
+	assert not [e for e in found if "pr_chat" in e], found
 	assert [e["id"] for e in found if "comments" in e] == ["a"], found
 	assert "dispatched" not in chat(root, "pr1")[0]
 	assert open(os.path.join(root, ".watcher")).read() is not None and not os.path.exists(os.path.join(root, ".watcher-pr-pr1"))
@@ -301,9 +292,15 @@ def test_ask_leaves_own_session_chats():
 	except SystemExit as e:
 		assert "no answer yet" in str(e)
 	assert "dispatched" not in chat(root, "pr1")[0]
-	say(root, "pr2", "for the board's session")
-	out = json.loads(cli("ask", "--board", root, "--text", "Blue or green?", "--timeout", "0"))
-	assert [e["pr"]["key"] for e in out["pr_chat"]] == ["pr2"], out
+
+
+def test_tell_reaches_the_board_session_once():
+	root = two_prs("tell")
+	cli("pr", "--board", root, "--key", "pr1", "--tell", "The API is now get_tags(app)")
+	out = json.loads(cli("watch", "--board", root))
+	assert out[0]["pr_update"]["key"] == "pr1" and out[0]["updates"] == ["The API is now get_tags(app)"], out
+	with board.board(root, write=False) as data:
+		assert not any(s.get("tell") and not s.get("dispatched") for s in data["prs"][0]["log"])
 
 
 def test_pr_chat_starts_and_resumes_its_own_session():
@@ -312,7 +309,7 @@ def test_pr_chat_starts_and_resumes_its_own_session():
 	script = os.path.join(root, "start-pr-pr1.sh")
 	with server() as base, tmux() as fake:
 		board.SESSION_STATES.clear()
-		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": False} and "session" not in get(base, fid)["prs"][1]
+		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": False}
 		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "Rebase it"})[0] == 200
 		text = open(script).read()
 		assert "exec claude '/ritvik-factory You are the session for one pull request, pr1 (One), on the board at" in text and f"board.py watch --board {root} --pr pr1" in text and "--resume" not in text, text
@@ -345,13 +342,6 @@ def test_pr_chat_starts_and_resumes_its_own_session():
 		assert f"exec claude --resume {SID} 'This session had stopped" in text and "--pr pr1" in text, text
 		assert post(base, fid, "revive", {"pr": "pr1"})[0] == 409
 		assert post(base, fid, "revive", {"pr": "nope"})[0] == 400
-		# a PR without its own session keeps the board's way: one session for the board's chats
-		assert post(base, fid, "pr-chat", {"key": "pr2", "text": "Hello"})[0] == 200
-		with board.board(root, write=False) as data:
-			assert data["chat_session"]["pane"] == "%99" and "started" not in data["prs"][1]
-		# and the user can give it one
-		assert post(base, fid, "pr-own", {"key": "pr2"})[0] == 200
-		assert "session" in get(base, fid)["prs"][1]
 
 
 def test_idle_tells_the_watchers_apart():
@@ -379,7 +369,7 @@ def test_topic_cli_and_watcher():
 		pass
 	cli("topic", "--board", root, "--key", "token-expiry", "--title", "Token expiry design")
 	say(root, "token-expiry", "How long should a token live?", "topics")
-	say(root, "pr2", "for the board's session")
+	cli("pr", "--board", root, "--key", "pr2", "--tell", "for the board's session")
 	# the topic's own watcher: its messages only, named as a topic, with how to reply
 	found = json.loads(cli("watch", "--board", root, "--topic", "token-expiry"))
 	assert len(found) == 1 and found[0]["topic_chat"] == {"key": "token-expiry", "title": "Token expiry design"} and "pr_chat" not in found[0], found
@@ -388,7 +378,7 @@ def test_topic_cli_and_watcher():
 	# the board's watcher never hears a topic
 	say(root, "token-expiry", "And refresh tokens?", "topics")
 	found = json.loads(cli("watch", "--board", root))
-	assert [e["pr_chat"]["key"] for e in found] == ["pr2"], found
+	assert [e["pr_update"]["key"] for e in found] == ["pr2"], found
 	assert "dispatched" not in chat(root, "token-expiry", "topics")[1]
 	# the reply closes what the watcher handed over; the newer message stays open for the next pass
 	cli("topic", "--board", root, "--key", "token-expiry", "--say", "**Decision:** one hour.")

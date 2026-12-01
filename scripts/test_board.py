@@ -40,8 +40,8 @@ def read(root):
 		return data
 
 
-def watch(root):
-	"""One pass of the watcher: its events, or [] when nothing waits (it would sleep)."""
+def watch(root, pr="pr1"):
+	"""One pass of the watcher of one PR's session: its events, or [] when nothing waits (it would sleep)."""
 
 	class Quiet(Exception):
 		pass
@@ -51,7 +51,7 @@ def watch(root):
 
 	sleep, board.time.sleep = board.time.sleep, stop
 	try:
-		return json.loads(cli("watch", "--board", root))
+		return json.loads(cli("watch", "--board", root, "--pr", pr))
 	except Quiet:
 		return []
 	finally:
@@ -131,7 +131,7 @@ def test_message_carries_checklist_and_mode():
 	root = new_board("mode")
 	cli("pr", "--board", root, "--key", "pr1", "--steps", steps_file(3))
 	fid = read_fid(root)
-	open(os.path.join(root, ".watcher"), "w").close()
+	open(os.path.join(root, ".watcher-pr-pr1"), "w").close()
 	with server() as call:
 		call(f"/api/f/{fid}/pr-step", {"key": "pr1", "cid": "m1", "n": 1, "done": True})
 		row = call(f"/api/f/{fid}/pr-chat", {"key": "pr1", "text": "Step 2: I don't see that button", "mode": "discuss"})["message"]

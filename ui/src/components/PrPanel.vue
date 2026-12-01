@@ -18,15 +18,6 @@
 				<Button v-if="pr.branch" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
 				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
 				<Button
-					v-if="!pr.session"
-					icon="lucide-split"
-					variant="ghost"
-					label="Give this chat its own session"
-					tooltip="Give this chat its own session. Messages here stop waiting behind the rest of the board."
-					:loading="owning"
-					@click="own"
-				/>
-				<Button
 					class="max-sm:hidden"
 					:icon="wide ? 'lucide-minimize-2' : 'lucide-maximize-2'"
 					variant="ghost"
@@ -455,8 +446,7 @@ const status = computed(() =>
 			? "Order's in, but the roaster's idle: it stopped before reading this."
 			: "Order's in. Waiting for the roaster to pick it up…",
 );
-// own session: from the next message on, a session of its own answers this chat. Resume: that session died mid-message
-const owning = ref(false);
+// Resume: the session of this chat died mid-message
 const reviving = ref(false);
 const act = (busy, action, body, done) => async () => {
 	busy.value = true;
@@ -469,7 +459,6 @@ const act = (busy, action, body, done) => async () => {
 	}
 	busy.value = false;
 };
-const own = act(owning, "pr-own", () => ({ key: props.pr.key }), "This chat has its own session from your next message");
 const revive = act(reviving, "revive", () => ({ [kind]: props.pr.key }));
 const stopping = ref(false);
 async function stop() {

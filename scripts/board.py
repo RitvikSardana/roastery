@@ -866,7 +866,7 @@ def new_feature(feature, bench, apps=()):
 	while os.path.exists(os.path.join(path, "board.json")):
 		path, n = os.path.join(bench, ".factory", f"{slug(feature)}-{n}"), n + 1
 	with board(path, create=True) as data:
-		data.update(feature=feature, state="planning", pr_sessions=True, **({"apps": apps} if apps else {}), **({"install": install} if install else {}), interview=[{"qid": "q1", "q": "What are you making?", "at": now()}])
+		data.update(feature=feature, state="planning", **({"apps": apps} if apps else {}), **({"install": install} if install else {}), interview=[{"qid": "q1", "q": "What are you making?", "at": now()}])
 		touch(data)
 	fid = register(path, feature, bench)
 	with board(path) as data:
@@ -980,21 +980,14 @@ def new_topic(data, title, key=None):
 
 
 def session_of(data, kind, chat):
-	"""Which session answers this chat, as `who`: its own (every topic has one, a PR may), or None for the board's."""
-	return f"{kind}-{chat['key']}" if kind == "topic" or own_session(data, chat) else None
-
-
-def own_session(data, pr):
-	"""Whether this PR's chat has a session of its own: the user gave it one, or the feature gives every PR one
-	(new features do). Its messages then never wait behind the rest of the board."""
-	return bool(pr.get("own_session") or data.get("pr_sessions"))
+	"""Which session answers this chat, as `who`: every PR and every topic has its own, so no chat waits behind
+	the rest of the board."""
+	return f"{kind}-{chat['key']}"
 
 
 def chats_for(data, who=None):
-	"""The chats one session answers: the chat `who` names, else every PR chat that has no session of its own."""
-	if who:
-		return [c for c in [chat_of(data, who)] if c]
-	return [p for p in data.get("prs", []) if not own_session(data, p)]
+	"""The chats one session answers: the chat `who` names. The board's session (no `who`) answers none."""
+	return [c for c in [chat_of(data, who)] if c] if who else []
 
 
 def who_of(body):
@@ -1064,7 +1057,7 @@ def session_prompt(root, data, who=None):
 			f"Earlier messages of this chat are in {root}/board.json (prs, {pr['key']}, chat): read the last few first. "
 			"Other sessions work on this bench at the same time: use the PR's worktree and the bench locks as the skill says. "
 			"When something changes that the rest of the feature must know (a decision, a changed API, a new PR), record it on the board with "
-			f"`board.py pr --board {root} --key {pr['key']} --text '<one line>'`."
+			f"`board.py pr --board {root} --key {pr['key']} --tell '<one line>'`: the board's session hears it."
 		)
 	if not data["cards"]:
 		return f"/ritvik-factory {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say."
@@ -1532,8 +1525,7 @@ class Handler(BaseHTTPRequestHandler):
 						p["loop"], p["review"] = loop_status(p), review_of(p)
 					working = any(c.get("open") and c.get("dispatched") for p in chats_for(data) for c in p.get("chat", []))
 					for p in data.get("prs", []):
-						if own_session(data, p):
-							p["session"] = session_state(root, data, f"pr-{p['key']}")
+						p["session"] = session_state(root, data, f"pr-{p['key']}")
 					for t in data.get("topics", []):
 						t["session"] = session_state(root, data, f"topic-{t['key']}")
 					tail = session_tail(root) or ()  # one transcript read for the step, the Now line and the context
@@ -1592,7 +1584,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"rules": rules_for()})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|pr-own|answer|plan|resume|discuss|nudge|permit|revive|topic|topic-chat|topic-stop)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|topic|topic-chat|topic-stop)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -1713,13 +1705,6 @@ class Handler(BaseHTTPRequestHandler):
 					data["started"] = start_session(root, data, f"/ritvik-factory {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say.")
 					touch(data)
 					return self.reply(200, {"started": data["started"]})
-				if m.group(2) == "pr-own":  # from the next message on, this PR's chat has a session of its own
-					pr = next((p for p in data.get("prs", []) if p["key"] == body.get("key")), None)
-					if not pr:
-						return self.reply(400, {"error": "no such PR"})
-					pr["own_session"] = True
-					touch(data)
-					return self.reply(200, {"pr": pr})
 				if m.group(2) == "revive":  # the session died with work waiting: carry it on, or start a fresh one
 					who = who_of(body)
 					if who and not chat_of(data, who):
@@ -1927,7 +1912,7 @@ def main(argv=None):
 		"ask": ["board", "text", "context", "option", "recommend", "card", "plan", "conflict", "timeout", "no_wait", "default_after"],
 		"plan": ["board", "file"],
 		"discuss": ["board", "qid", "text", "option", "recommend", "context"],
-		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "pass", "say", "ready", "steps", "files", "review", "review_url"],
+		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "tell", "pass", "say", "ready", "steps", "files", "review", "review_url"],
 		"push": ["board", "key", "force"],
 		"run": ["fid", "key", "cid", "n"],
 		"rule": ["add", "scope", "list", "remove", "seed"],
@@ -2109,8 +2094,8 @@ def run(a):
 			pr.update({k: v for k, v in fields.items() if v is not None}, at=now())
 			if pr["state"] != "draft":
 				pr.pop("undraft", None)
-			if state or a.pass_ or a.text:
-				step = {k: v for k, v in {"at": pr["at"], "state": pr["state"], "pass": a.pass_, "note": a.text}.items() if v}
+			if state or a.pass_ or a.text or a.tell:
+				step = {k: v for k, v in {"at": pr["at"], "state": pr["state"], "pass": a.pass_, "note": a.text or a.tell, "tell": bool(a.tell)}.items() if v}
 				log = pr.setdefault("log", [])
 				last = log[-1] if log else {}
 				if a.pass_ == "waiting" and last.get("pass") == "waiting":  # the loop polls every few minutes; keep one step
@@ -2359,7 +2344,7 @@ def run(a):
 						ready = not who and bool(data.get("ready")) and not data["ready"].get("dispatched")
 						undraft = any(p.get("undraft") and not p["undraft"].get("dispatched") for p in (chats_for(data, who) if who else data.get("prs", [])))
 						chat = any(m.get("open") and not m.get("dispatched") for p in chats_for(data, who) for m in p.get("chat", [])) or any(steps_done(p.get("chat", [])) for p in chats_for(data, who))
-						blocked = not who and any(unasked_block(data, c) for c in data["cards"])
+						blocked = not who and (any(unasked_block(data, c) for c in data["cards"]) or any(s.get("tell") and not s.get("dispatched") for p in data.get("prs", []) for s in p.get("log", [])))
 						stale = any(answered(p.get("chat", [])) for p in chats_for(data, who))
 					# the turn ended after a --ready reply and --say never came: close the message, or its chat spins for ever
 					if stale and (session_status(path, who) or {}).get("status") in ("idle", "shell"):
@@ -2388,6 +2373,12 @@ def run(a):
 								m["steps_dispatched"] = True  # a finished checklist fires once too, with no message
 							if ms or ticked:
 								found.append({"fid": fid or data.get("fid"), "board": os.path.abspath(path), "project": project_of(path), "feature": data.get("feature"), "pr_chat": {k: p.get(k) for k in ("key", "title", "number", "url", "branch", "base", "state", "cards")}, "messages": [{"cid": m["cid"], "text": m["text"], **({"mode": m["mode"]} if m.get("mode") else {}), **({"images": [os.path.join(os.path.abspath(path), i) for i in m["images"]]} if m.get("images") else {})} for m in ms], **({"checklists": steps_state(p["chat"], ticked)} if steps_state(p.get("chat", []), ticked) else {})})
+						for p in [] if who else data.get("prs", []):
+							told = [s for s in p.get("log", []) if s.get("tell") and not s.get("dispatched")]
+							for s in told:
+								s["dispatched"] = True  # once: the board's session keeps track of what each PR's session changed
+							if told:
+								found.append({"fid": fid or data.get("fid"), "board": os.path.abspath(path), "feature": data.get("feature"), "pr_update": {"key": p["key"], "title": p.get("title")}, "updates": [s["note"] for s in told]})
 						for c in [] if who else data["cards"]:
 							tag = unasked_block(data, c)
 							if tag:
