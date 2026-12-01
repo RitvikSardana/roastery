@@ -34,6 +34,7 @@
 				/>
 				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
 			</header>
+			<PrFiles v-if="pr.files" :files="pr.files" class="panel-content flex-none px-5 pb-1" />
 
 			<Tabs v-model="tab" class="panel-content flex-none px-5">
 				<TabList>
@@ -90,7 +91,7 @@
 
 				<template v-else>
 					<div v-if="hiddenCount" class="mb-5 flex justify-center">
-						<Button :label="`Show earlier messages (${hiddenCount})`" icon-left="lucide-chevrons-up" size="sm" variant="subtle" @click="showEarlier" />
+						<Button :label="`Show earlier messages (${hiddenCount})`" icon-left="lucide-chevrons-up" size="sm" variant="subtle" :loading="loadingEarlier" @click="showEarlier" />
 					</div>
 					<ol v-if="pr.chat?.length" class="flex flex-col gap-5" aria-label="Chat about this PR">
 						<template v-for="m in shownChat" :key="m.cid">
@@ -109,7 +110,10 @@
 										</button>
 									</div>
 								</div>
-								<span class="text-xs text-ink-gray-4" :title="m.at">{{ working && m.open && !m.dispatched ? "Queued · " : "" }}{{ ago(m.at) }}</span>
+								<span class="flex items-center gap-1.5 text-xs text-ink-gray-4" :title="m.at">
+									<Badge v-if="m.mode === 'discuss'" label="Discuss only" size="sm" />
+									{{ working && m.open && !m.dispatched ? "Queued · " : "" }}{{ ago(m.at) }}
+								</span>
 							</li>
 							<li v-else class="flex gap-3">
 								<span class="grid size-6 flex-none place-items-center rounded-full bg-surface-gray-2 text-ink-gray-6" aria-hidden="true"><span class="lucide-bot size-3.5" /></span>
@@ -118,7 +122,8 @@
 										<span class="font-medium text-ink-gray-8">Factory</span>
 										<span class="text-xs text-ink-gray-4" :title="m.at">{{ ago(m.at) }}</span>
 									</div>
-									<div class="prose prose-v3 mt-1 max-w-none break-words text-base text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
+									<div v-if="m.text" class="prose prose-v3 mt-1 max-w-none break-words text-base text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
+									<ChatSteps v-if="m.steps?.length" class="mt-2" :steps="m.steps" @tick="(n, done) => tick(m, n, done)" @stuck="stuck" />
 									<div v-if="runLinks(m).length" class="mt-2 flex flex-wrap gap-2">
 										<Button
 											v-for="(href, i) in runLinks(m)"
@@ -209,6 +214,7 @@
 						<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
 						<Button icon="lucide-paperclip" variant="ghost" label="Attach images" tooltip="Attach images, or paste or drop them" @click="picker.click()" />
 						<span class="ml-auto text-xs text-ink-gray-4 max-sm:hidden">Enter to send, Shift+Enter for a new line</span>
+						<Switch v-model="discuss" class="max-sm:ml-auto" size="sm" label="Discuss only" title="The factory answers and proposes. It changes nothing until you say so." />
 						<Button type="submit" variant="solid" icon="lucide-arrow-up" label="Send" :loading="sending" :disabled="!text.trim() && !images.length" />
 					</div>
 				</div>
@@ -222,9 +228,12 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useLocalStorage, useMutationObserver } from "@vueuse/core";
-import { Badge, Button, LoadingIndicator, TabList, TabTrigger, Tabs, Textarea, toast } from "frappe-ui";
+import { Badge, Button, LoadingIndicator, Switch, TabList, TabTrigger, Tabs, Textarea, toast } from "frappe-ui";
 
+import ChatSteps from "./ChatSteps.vue";
 import Lightbox from "./Lightbox.vue";
+import PrFiles from "./PrFiles.vue";
+import { useChatHistory } from "../chat.js";
 import { useNudge } from "../nudge.js";
 import { useAttachments } from "../attachments.js";
 import { COLUMN_ICONS, PR_STATE, TONE_CLASS, ago, compactingLine, elapsed, md, post, prLabel, prLive, prSteps } from "../data.js";
@@ -267,18 +276,36 @@ const runLinks = (m) =>
 		.filter(([, inner]) => inner.replace(/<[^>]+>/g, "").startsWith("! "))
 		.map((_, n) => `factory-vm://run?${new URLSearchParams({ fid: props.fid, key: props.pr.key, cid: m.cid, n })}`);
 const openRun = (href) => (window.location.href = href);
-// a long chat renders its latest messages only: hundreds of them made opening and polling slow on a phone
-const RECENT = 40;
-const shown = ref(RECENT);
-watch(() => props.pr.key, () => (shown.value = RECENT));
-const shownChat = computed(() => props.pr.chat?.slice(-shown.value) || []);
-const hiddenCount = computed(() => (props.pr.chat?.length || 0) - shownChat.value.length);
+// a long chat arrives as its latest messages only: hundreds of them made opening and polling slow on a phone
+const { all: shownChat, hidden: hiddenCount, loading: loadingEarlier, earlier, put } = useChatHistory(
+	() => props.pr.chat,
+	() => props.pr.chat_total,
+	async (before) => {
+		const res = await fetch(`/api/f/${props.fid}/pr-chat?${new URLSearchParams({ key: props.pr.key, before, limit: 100 })}`, { cache: "no-store" });
+		if (!res.ok) throw new Error("Couldn't load earlier messages.");
+		return (await res.json()).messages;
+	},
+	() => `${props.fid}/${props.pr.key}`,
+);
 // older messages go on top; keep what the user was reading where it was
-function showEarlier() {
+async function showEarlier() {
 	const el = scroller.value;
 	const before = el.scrollHeight - el.scrollTop;
-	shown.value += 100;
+	try {
+		await earlier();
+	} catch (e) {
+		toast.error(e.message);
+	}
 	nextTick(() => (el.scrollTop = el.scrollHeight - before));
+}
+// a tick on a checklist is saved at once; the factory hears of it when all are done or with the next message
+async function tick(m, n, done) {
+	try {
+		put((await post(props.fid, "pr-step", { key: props.pr.key, cid: m.cid, n, done })).message);
+	} catch (e) {
+		toast.error(e.message);
+	}
+	emit("changed");
 }
 // the chat reads bottom up: open it at the latest message, and follow new ones
 const toBottom = (smooth) => scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: smooth ? "smooth" : "auto" });
@@ -322,8 +349,19 @@ const { images, addFiles, pick, paste } = useAttachments();
 const SUGGESTIONS = ["What's left on this PR?", "Why is CI failing?", "Rebase it on the base branch", "Tighten the description"];
 function suggest(q) {
 	text.value = q;
-	nextTick(() => input.value?.$el?.querySelector("textarea")?.focus());
+	nextTick(() => input.value?.focus());
 }
+// "Stuck here" on a checklist step: the next message (and its screenshot) names the step
+const stuck = (n) => suggest(`Step ${n}: ${text.value.replace(/^Step \d+: /, "")}`);
+// "Discuss only", remembered per PR: the factory answers and proposes, and changes nothing
+const discussing = useLocalStorage("factory-pr-discuss", {});
+const discuss = computed({
+	get: () => !!discussing.value[draftKey.value],
+	set: (on) => {
+		if (on) discussing.value[draftKey.value] = true;
+		else delete discussing.value[draftKey.value];
+	},
+});
 function drop(e) {
 	dragging.value = false;
 	addFiles(e.dataTransfer?.files || []);
@@ -385,7 +423,7 @@ async function send() {
 	atBottom.value = true; // what you send shows, wherever you were in the chat
 	toBottom(true);
 	try {
-		await post(props.fid, "pr-chat", { key: props.pr.key, text: text.value, images: images.value });
+		await post(props.fid, "pr-chat", { key: props.pr.key, text: text.value, images: images.value, mode: discuss.value ? "discuss" : undefined });
 		text.value = "";
 		images.value = [];
 		emit("changed");
