@@ -158,6 +158,9 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
   dependency: a PR that doesn't need the one below targets the base branch on its own, so its review isn't held up.
   A PR that needs code in another repo can't stack (GitHub stacks are one repo): it targets the base branch and says
   "Depends on <repo>#<n>".
+- **Planned files.** When the PRs are planned, record the files each one is expected to change:
+  `cli pr --board $B --key <k> --files "app/api.py,ui/src/Connect.vue"`. The PR's panel shows what changed outside
+  that list. Before opening or updating a PR, when files outside its plan changed, say why in one line in its chat.
 
 - **One server for everything.** If `curl -s 127.0.0.1:8766/api/hub` answers, a hub is already running: reuse it.
   Otherwise run `factory start` (`scripts/factory`, linked into `~/.local/bin`): it starts the hub detached, so it
@@ -243,7 +246,10 @@ A rebase onto a newer base or a frappe pull can break tests the branch never tou
 failure outside the PR's files is still the PR's to fix.
 
 **PR chat.** Each PR's panel has a chat. A message there makes the watcher fire with `"pr_chat"` (the PR's key,
-number, url, branch, base, state and cards) and its `messages`; a message's `images` are files the user attached, so Read them. Do what it asks yourself, on that PR only: retitle
+number, url, branch, base, state and cards) and its `messages`; a message's `images` are files the user attached, so Read them.
+A message with `"mode": "discuss"` is talk only: answer and propose, and do not edit files, commit, push or run
+migrations until a later message without it says to. A normal message that starts or ends with "discuss", "don't
+build yet" or "wdyt" means the same. Do what it asks yourself, on that PR only: retitle
 it, rewrite its description, fix something on its branch (the scope and commit rules still hold), rebase it, move
 it out of draft. A PR it opens, or a change it makes to a PR's UI, puts screenshots in that PR's description (item 4
 of the PR body under **Create PRs**). Asking a question gets an answer. A fix that is really a card's work goes to that card as a
@@ -272,6 +278,12 @@ spinner, so a chat fix takes minutes, not twenty:
   runs and that is about the same change goes into it before the push, so nothing they've turned down gets pushed.
   Then `--say` once it's pushed (that closes the message): test passed and CI running, or what failed and the fix. A fix with nothing to see
   (a rebase, a retitle, a backend change only a test shows) answers once it's pushed, naming what still runs.
+- **Checklist.** When the user must do three or more steps himself (an outside console, a manual test), post them
+  as one checklist, never as prose: `cli pr --board $B --key <k> --steps steps.json --say "<one intro line>"`, the
+  file being `[{"text": "Open the app's Use cases page", "url": "<direct link>", "expect": "You see a row named WhatsApp"}]`.
+  He ticks the steps on the board, so don't ask "are you there" for each. The watcher fires once when all are
+  ticked (`checklists`, no `messages`), and his next message carries `checklists` with each step's `done`; a
+  message starting "Step 3:" is him stuck on step 3.
 - A command only the user can run (auto mode blocked it, or it needs their password) goes in its own fenced block
   starting with `! `. The chat puts a **Run in VM terminal** button under it, and the result comes back as a chat
   message, so carry on from that.
