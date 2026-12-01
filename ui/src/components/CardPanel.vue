@@ -325,7 +325,7 @@ const WAITING = {
 };
 const current = computed(() => {
 	const { card, run } = props;
-	const live = run?.state === "running";
+	const live = ["running", "working"].includes(run?.state);
 	if (card.working?.length) {
 		const w = card.working.reduce((a, b) => (b.since < a.since ? b : a));
 		const p = pace(w);

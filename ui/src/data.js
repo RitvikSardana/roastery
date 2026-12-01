@@ -133,7 +133,17 @@ export const COLUMN_ICONS = {
 	Blocked: "lucide-octagon-alert",
 };
 
-export const STATE_THEME = { planning: "gray", running: "blue", paused: "amber", done: "green", failed: "red", missing: "red" };
+export const STATE_THEME = { planning: "gray", running: "blue", working: "blue", paused: "amber", done: "green", failed: "red", missing: "red" };
+// What waits for the user (a hub row's `needs`), by kind
+export const NEED_KIND = {
+	question: { label: "Question", icon: "lucide-message-circle-question" },
+	permission: { label: "Permission", icon: "lucide-shield-question" },
+	pr: { label: "Pull request", icon: "lucide-git-pull-request" },
+	blocked: { label: "Blocked card", icon: "lucide-octagon-alert" },
+	stopped: { label: "Stopped", icon: "lucide-circle-pause" },
+};
+// The browser tab's title: the page's own, after how many things wait for the user (App.vue writes it)
+export const pageTitle = ref("Factory");
 // A feature's PRs: planned on the board, opened by the factory after "Create PRs", then the PR loop (CI, plus Greptile or Guard)
 export const PR_STATE = {
 	planned: { label: "Planned", theme: "gray" },
