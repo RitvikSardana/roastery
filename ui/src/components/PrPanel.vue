@@ -146,6 +146,9 @@
 									</div>
 									<div v-if="m.text" class="prose prose-v3 mt-1 max-w-none break-words text-base text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
 									<ChatSteps v-if="m.steps?.length" class="mt-2" :steps="m.steps" @tick="(n, done) => tick(m, n, done)" @stuck="stuck" />
+									<div v-if="m.options?.length && m === pr.chat.at(-1)" class="mt-3 flex flex-wrap gap-2">
+										<Button v-for="o in m.options" :key="o" :label="o" variant="subtle" :loading="sending" @click="send(o)" />
+									</div>
 									<div v-if="runLinks(m).length" class="mt-2 flex flex-wrap gap-2">
 										<Button
 											v-for="(href, i) in runLinks(m)"
@@ -473,15 +476,19 @@ async function stop() {
 	}
 }
 const url = (file) => `/f/${props.fid}/${file}`;
-async function send() {
-	if ((!text.value.trim() && !images.value.length) || sending.value) return;
+// `choice`: a reply button of the factory's last message. It is a decision, so it never goes as discuss-only
+async function send(choice) {
+	const picked = typeof choice === "string";
+	if ((!picked && !text.value.trim() && !images.value.length) || sending.value) return;
 	sending.value = true;
 	atBottom.value = true; // what you send shows, wherever you were in the chat
 	toBottom(true);
 	try {
-		await post(props.fid, `${kind}-chat`, { key: props.pr.key, text: text.value, images: images.value, mode: discuss.value ? "discuss" : undefined });
-		text.value = "";
-		images.value = [];
+		await post(props.fid, `${kind}-chat`, picked ? { key: props.pr.key, text: choice } : { key: props.pr.key, text: text.value, images: images.value, mode: discuss.value ? "discuss" : undefined });
+		if (!picked) {
+			text.value = "";
+			images.value = [];
+		}
 		emit("changed");
 	} catch (e) {
 		toast.error(e.message);

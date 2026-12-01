@@ -380,6 +380,13 @@ def test_answered():
 	assert board.answered(chat) == [chat[0]]
 
 
+def test_reply_options():
+	root = new_board("options")
+	cli("pr", "--board", root, "--key", "pr1", "--title", "One", "--say", "Start now", "--option", "Go", "--option", "Tags only")
+	with board.board(root, write=False) as data:
+		assert data["prs"][0]["chat"][-1]["options"] == ["Go", "Tags only"]
+
+
 if __name__ == "__main__":
 	tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
 	for name, fn in tests:

@@ -1902,13 +1902,13 @@ def main(argv=None):
 		"show": ["board"],
 		"serve": ["port", "board"],
 		"watch": ["board", "all", "interval", "pr", "topic"],
-		"topic": ["board", "key", "title", "say"],
+		"topic": ["board", "key", "title", "say", "option"],
 		"hub": ["forget", "scan"],
 		"link": ["board", "label", "url"],
 		"ask": ["board", "text", "context", "option", "recommend", "card", "plan", "conflict", "timeout", "no_wait", "default_after"],
 		"plan": ["board", "file"],
 		"discuss": ["board", "qid", "text", "option", "recommend", "context"],
-		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "tell", "pass", "say", "ready", "steps", "files", "review", "review_url"],
+		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "tell", "pass", "say", "option", "ready", "steps", "files", "review", "review_url"],
 		"push": ["board", "key", "force"],
 		"run": ["fid", "key", "cid", "n"],
 		"rule": ["add", "scope", "list", "remove", "seed"],
@@ -2084,7 +2084,7 @@ def run(a):
 				for m in chat:
 					if (a.say or steps) and m.get("dispatched"):  # --ready leaves them open: the chat keeps its spinner while tests run
 						m.pop("open", None)
-				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say or a.ready or "", "at": now(), **({"steps": steps} if steps else {})})
+				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say or a.ready or "", "at": now(), **({"steps": steps} if steps else {}), **({"options": a.options} if a.options else {})})
 			if a.review or a.review_url:  # the latest Guard or Greptile review of this PR, shown in its panel
 				pr["review"] = {k: v for k, v in {"url": a.review_url, "text": a.review, "at": now()}.items() if v}
 			pr.update({k: v for k, v in fields.items() if v is not None}, at=now())
@@ -2113,7 +2113,7 @@ def run(a):
 				for m in chat:
 					if m.get("dispatched"):
 						m.pop("open", None)
-				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say, "at": now()})
+				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say, "at": now(), **({"options": a.options} if a.options else {})})
 			touch(data)
 	elif a.cmd == "run":
 		# The board's "Run in VM terminal" button (the Mac opens a terminal here with this): the nth `! command` of a

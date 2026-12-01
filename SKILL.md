@@ -321,7 +321,9 @@ spinner, so a chat fix takes minutes, not twenty:
 
 A fix that changes
 UI also updates the UI matrix (**The UI matrix is never stale**, above) before the push. Answer in the chat with
-`cli pr --board $B --key <k> --say "<what you did, or the answer>"`, which closes the user's open messages (a second
+`cli pr --board $B --key <k> --say "<what you did, or the answer>"` (when the reply asks the user to choose, never write
+"send go" or "write tags only": add each choice as a button, `--option "Go" --option "Tags only"`, at most four, and a
+click sends that text back as a normal message, not discuss-only), which closes the user's open messages (a second
 `--say` just adds a message), and restart the watcher. A board nobody has watched for half an hour opens a session for a new chat message by itself (`$B/start.sh`). The chat renders markdown, so write the reply to be scanned: lead with the answer, short
 paragraphs, a list for options or steps, `code` for names and paths, a fenced block for code. Never one long paragraph.
 
