@@ -29,9 +29,11 @@
 							:active="route.path === `/f/${f.fid}`"
 						>
 							<template #suffix>
-								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2 mr-8" :aria-label="`${f.needs.length} waiting for you`" />
-								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2 mr-8" :aria-label="`${f.open_comments} comments waiting on agents`" />
-								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 mr-8 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2" :aria-label="`${f.needs.length} waiting for you`" />
+								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2" :aria-label="`${f.open_comments} comments waiting on agents`" />
+								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+								<!-- room for the menu button, so the name is cut before it -->
+								<span class="w-7 flex-none" aria-hidden="true" />
 							</template>
 						</SidebarItem>
 						<!-- always visible on touch, on hover or focus with a mouse -->
@@ -50,9 +52,11 @@
 							:active="route.path === `/f/${f.fid}`"
 						>
 							<template #suffix>
-								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2 mr-8" :aria-label="`${f.needs.length} waiting for you`" />
-								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2 mr-8" :aria-label="`${f.open_comments} comments waiting on agents`" />
-								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 mr-8 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2" :aria-label="`${f.needs.length} waiting for you`" />
+								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2" :aria-label="`${f.open_comments} comments waiting on agents`" />
+								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
+								<!-- room for the menu button, so the name is cut before it -->
+								<span class="w-7 flex-none" aria-hidden="true" />
 							</template>
 						</SidebarItem>
 						<!-- always visible on touch, on hover or focus with a mouse -->
