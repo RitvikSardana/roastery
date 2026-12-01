@@ -18,6 +18,27 @@
 	<NewFeatureDialog v-model:open="creating" />
 
 	<div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-5 sm:px-6">
+		<!-- Everything that waits for the user, from every feature; each row opens the place to deal with it -->
+		<section v-if="inbox.length" class="flex flex-col gap-3" aria-labelledby="needs-heading">
+			<h2 id="needs-heading" class="text-base font-semibold text-ink-gray-9">Needs you</h2>
+			<ul class="divide-y divide-outline-gray-1 overflow-hidden rounded-5 border border-outline-gray-1 bg-surface-base">
+				<li v-for="(n, i) in inbox" :key="n.f.fid + i">
+					<router-link
+						:to="n.link || `/f/${n.f.fid}`"
+						class="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-surface-gray-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3"
+					>
+						<span :class="[NEED_KIND[n.kind]?.icon || 'lucide-hand', 'mt-0.5 size-4 flex-none text-ink-amber-7']" :title="NEED_KIND[n.kind]?.label" aria-hidden="true" />
+						<span class="flex min-w-0 flex-1 flex-col gap-x-3 gap-y-0.5 sm:flex-row sm:items-baseline">
+							<!-- the feature's name only on its first row, so its rows read as one group -->
+							<span class="truncate text-sm font-medium text-ink-gray-8 sm:w-48 sm:flex-none" :class="inbox[i - 1]?.f === n.f && 'max-sm:hidden sm:invisible'">{{ n.f.feature }}</span>
+							<span class="min-w-0 text-base text-ink-gray-8 sm:truncate"><span class="sr-only">{{ NEED_KIND[n.kind]?.label }}: </span>{{ n.text }}</span>
+						</span>
+						<span class="lucide-chevron-right mt-0.5 size-4 flex-none text-ink-gray-4" aria-hidden="true" />
+					</router-link>
+				</li>
+			</ul>
+		</section>
+
 		<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
 			<component
 				:is="s.prs ? 'button' : 'div'"
@@ -118,7 +139,7 @@
 								<div class="truncate text-base font-medium text-ink-gray-9">{{ f.feature }}</div>
 								<div class="mt-0.5 truncate text-sm text-ink-gray-5">{{ f.status || stateText(f) }}</div>
 							</div>
-							<Badge :label="f.state" :theme="STATE_THEME[f.state]" class="capitalize" />
+							<Badge :label="f.state" :theme="STATE_THEME[f.state]" class="flex-none capitalize" />
 						</div>
 
 						<div v-if="f.cards" class="flex flex-col gap-1.5">
@@ -197,15 +218,16 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, inject, ref } from "vue";
 import { Badge, BottomSheet, Button, Dialog, ErrorMessage, PageHeader, PageHeaderMobile, PageHeaderTitle, Progress, Select, Skeleton, TabButtons } from "frappe-ui";
 
 import NewFeatureDialog from "../components/NewFeatureDialog.vue";
 import PrDots from "../components/PrDots.vue";
-import { PR_STATE, STATE_THEME, ago, author, cycleTheme, drawerOpen, elapsed, isMobile, mdLine, pace, prLabel, themeInfo, tone, usePoll, who } from "../data.js";
+import { NEED_KIND, PR_STATE, STATE_THEME, ago, author, cycleTheme, drawerOpen, elapsed, isMobile, mdLine, pace, prLabel, themeInfo, tone, who } from "../data.js";
 
-const hub = usePoll(() => "/api/hub");
+const hub = inject("hub"); // App.vue polls the hub once for this page, the sidebar and the tab title
 const features = computed(() => hub.data.value?.features || []);
+const inbox = computed(() => features.value.flatMap((f) => (f.needs || []).map((n) => ({ ...n, f }))));
 
 const filter = ref("all");
 const filters = [
@@ -215,15 +237,13 @@ const filters = [
 	{ label: "Done", value: "done" },
 ];
 // What waits on the user, not on agents (open comments are with the agents, so they don't count)
+// the same rows as the "Needs you" list above, counted by kind: "2 questions · 1 pull request"
 const reasons = (f) =>
-	[
-		f.columns?.Blocked && `${f.columns.Blocked} blocked card${f.columns.Blocked === 1 ? "" : "s"}`,
-		f.state === "failed" && "run failed",
-		f.state === "paused" && "paused",
-		f.questions && `${f.questions} question${f.questions === 1 ? "" : "s"} to answer`,
-		...(f.prs || []).filter((p) => ["needs-you", "failed"].includes(p.state)).map((p) => `${prLabel(p)}: ${p.note || PR_STATE[p.state].label.toLowerCase()}`),
-	].filter(Boolean);
-const needsYou = (f) => reasons(f).length > 0;
+	Object.entries(NEED_KIND)
+		.map(([kind, k]) => [(f.needs || []).filter((n) => n.kind === kind).length, k.label.toLowerCase()])
+		.filter(([n]) => n)
+		.map(([n, label]) => (label === "stopped" ? label : `${n} ${label}${n === 1 ? "" : "s"}`));
+const needsYou = (f) => f.needs?.length > 0;
 // Comment threads across every feature, newest activity first
 const activity = computed(() =>
 	features.value
@@ -251,7 +271,7 @@ const shownPrs = computed(() =>
 const drill = ref(null); // the label of the PR tile whose list is open
 
 const matches = (f) =>
-	filter.value === "all" || (filter.value === "attention" ? needsYou(f) : f.state === filter.value);
+	filter.value === "all" || (filter.value === "attention" ? needsYou(f) : f.state === filter.value || (filter.value === "running" && f.state === "working"));
 
 const groups = computed(() => {
 	const byProject = {};
@@ -269,9 +289,9 @@ const stats = computed(() => {
 	const f = features.value;
 	return [
 		{ label: "Features", icon: "lucide-kanban", value: f.length },
-		{ label: "Running", icon: "lucide-loader", value: f.filter((x) => x.state === "running").length },
+		{ label: "Running", icon: "lucide-loader", value: f.filter((x) => ["running", "working"].includes(x.state)).length },
 		{ label: "Agents working", icon: "lucide-bot", value: f.reduce((n, x) => n + x.working.length, 0) },
-		{ label: "Needs you", icon: "lucide-hand", value: f.filter(needsYou).length },
+		{ label: "Needs you", icon: "lucide-hand", value: inbox.value.length },
 		...[
 			{ label: "Total PRs", icon: "lucide-git-pull-request", prs: allPrs.value.filter((p) => prBucket(p) !== "planned") },
 			{ label: "Merged PRs", icon: "lucide-git-merge", prs: allPrs.value.filter((p) => prBucket(p) === "merged") },

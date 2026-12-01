@@ -16,6 +16,7 @@
 			<Breadcrumbs :items="crumbs" class="min-w-0" data-no-scroll-top />
 			<template v-if="data">
 				<Badge :label="data.state || 'planning'" :theme="STATE_THEME[data.state || 'planning']" class="flex-none capitalize" />
+				<span v-if="context" class="flex-none cursor-default whitespace-nowrap text-sm" :class="context.cls" :title="context.tip">{{ context.text }}</span>
 				<span v-if="working.length" class="flex flex-none items-center gap-1.5 whitespace-nowrap text-sm text-ink-gray-6">
 					<span class="factory-pulse size-1.5 rounded-full bg-surface-blue-6" aria-hidden="true" />{{ working.length }} running
 				</span>
@@ -44,11 +45,16 @@
 			<Skeleton v-for="n in 4" :key="n" class="h-80 w-72 flex-none rounded-5" />
 		</div>
 		<template v-else>
-			<div v-if="data.cards.length" class="flex flex-none flex-wrap items-center gap-3 px-4 pt-4 sm:px-6">
-				<div class="w-40 flex-none"><Progress :value="pct" size="md" /></div>
-				<span class="flex-none text-sm tabular-nums text-ink-gray-5">{{ done }}/{{ data.cards.length }} done</span>
+			<!-- while planning there are no cards yet: then only the Now line -->
+			<div v-if="data.cards.length || data.now || (isMobile && context)" class="flex flex-none flex-wrap items-center gap-3 px-4 pt-4 sm:px-6">
+				<template v-if="data.cards.length">
+					<div class="w-40 flex-none"><Progress :value="pct" size="md" /></div>
+					<span class="flex-none text-sm tabular-nums text-ink-gray-5">{{ done }}/{{ data.cards.length }} done</span>
+				</template>
+				<!-- a phone's header has no room for it -->
+				<span v-if="isMobile && context" class="flex-none text-sm" :class="context.cls" :title="context.tip">{{ context.text }}</span>
 				<!-- what the session is doing right now (its latest command), while it's busy: else the board's last status -->
-				<span v-if="data.now" class="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-gray-7" role="status" :title="data.now.text">
+				<span v-if="data.now" class="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-gray-7 max-sm:basis-full" role="status" :title="data.now.text">
 					<LoadingIndicator class="size-3 flex-none" aria-hidden="true" />
 					<span class="truncate">Now: {{ data.now.text }}</span>
 				</span>
@@ -255,7 +261,7 @@ import PrPanel from "../components/PrPanel.vue";
 import QuestionThread from "../components/QuestionThread.vue";
 import ReadyDialog from "../components/ReadyDialog.vue";
 import StatsDialog from "../components/StatsDialog.vue";
-import { COLUMN_ICONS, COMPACTING_TIP, PR_STATE, STATE_THEME, compactingLine, isMobile, post, prLabel, usePoll } from "../data.js";
+import { COLUMN_ICONS, COMPACTING_TIP, PR_STATE, STATE_THEME, compactingLine, isMobile, pageTitle, post, prLabel, usePoll } from "../data.js";
 const compacting = compactingLine();
 
 const props = defineProps({ fid: { type: String, required: true } });
@@ -265,8 +271,19 @@ const router = useRouter();
 const poll = usePoll(() => `/api/f/${props.fid}`);
 const data = computed(() => poll.data.value);
 // the browser tab names the feature, so several boards open side by side tell apart
-watchEffect(() => (document.title = data.value?.feature ? `${data.value.feature} · Factory` : "Factory"));
-onUnmounted(() => (document.title = "Factory"));
+watchEffect(() => (pageTitle.value = data.value?.feature ? `${data.value.feature} · Factory` : "Factory"));
+onUnmounted(() => (pageTitle.value = "Factory"));
+// how full the session's context is; no percentage, the limit differs by model
+const context = computed(() => {
+	const c = data.value?.context;
+	if (!c?.tokens) return null;
+	const times = c.compactions ? ` It has compacted ${c.compactions} time${c.compactions === 1 ? "" : "s"} so far.` : "";
+	return {
+		text: `${Math.round(c.tokens / 1000)}k context`,
+		cls: c.tokens > 150000 ? "text-ink-amber-7" : "text-ink-gray-5",
+		tip: `How much the factory's session is holding in memory. It compacts (summarises) near the limit and can forget details.${times}`,
+	};
+});
 const openAsk = computed(() => (data.value?.interview || []).filter((q) => q.a === undefined));
 const collapsedAsk = ref(null); // the qid the user folded away; the next question shows open
 const askCollapsed = computed(() => !!openAsk.value.length && collapsedAsk.value === openAsk.value[0].qid);

@@ -12,13 +12,21 @@
 </template>
 
 <script setup>
-import { watch } from "vue";
+import { provide, watch, watchEffect } from "vue";
 import { useRoute } from "vue-router";
 import { BottomSheet, DesktopShell, FrappeUIProvider, MobileShell } from "frappe-ui";
 
 import AppSidebar from "./components/AppSidebar.vue";
-import { drawerOpen, isMobile } from "./data.js";
+import { drawerOpen, isMobile, pageTitle, usePoll } from "./data.js";
 
 const route = useRoute();
 watch(() => route.fullPath, () => (drawerOpen.value = false));
+
+const hub = usePoll(() => "/api/hub");
+provide("hub", hub);
+// a pinned tab shows how many things wait for you: "(3) Factory"
+watchEffect(() => {
+	const n = (hub.data.value?.features || []).reduce((sum, f) => sum + (f.needs?.length || 0), 0);
+	document.title = (n ? `(${n}) ` : "") + pageTitle.value;
+});
 </script>

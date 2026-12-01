@@ -21,6 +21,20 @@
 					<p v-if="pr.state === 'needs-you' && pr.needs" class="mt-2 rounded bg-surface-amber-2 px-3 py-2 text-sm text-ink-amber-7" role="alert">
 						<span class="font-medium">Needs you:</span> {{ pr.needs }}
 					</p>
+					<!-- the loop and the review at a glance: when it last ran, when it runs next, what the reviewer said -->
+					<p v-if="loopLine" class="mt-2 flex items-start gap-1.5 text-sm" :class="pr.loop.stalled ? 'text-ink-amber-7' : 'text-ink-gray-6'">
+						<span class="mt-0.5 size-3.5 flex-none" :class="pr.loop.stalled ? 'lucide-triangle-alert' : 'lucide-refresh-cw'" aria-hidden="true" />
+						<span class="line-clamp-2 min-w-0 break-words" :title="pr.loop.note">{{ loopLine }}</span>
+					</p>
+					<p v-if="pr.review" class="mt-1 flex items-start gap-1.5 text-sm text-ink-gray-6">
+						<span class="lucide-shield-check mt-0.5 size-3.5 flex-none" aria-hidden="true" />
+						<span class="min-w-0 break-words">
+							{{ pr.review.by }}:
+							<a v-if="pr.review.url" :href="pr.review.url" target="_blank" rel="noreferrer noopener" class="text-ink-gray-8 underline">{{ pr.review.text || "open the review" }}</a>
+							<template v-else>{{ pr.review.text }}</template>
+							<span v-if="pr.review.at" class="text-ink-gray-5"> · {{ ago(pr.review.at) }}</span>
+						</span>
+					</p>
 				</div>
 				<Button v-if="pr.branch" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
 				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
@@ -44,7 +58,7 @@
 
 			<div ref="scroller" class="panel-content min-h-0 flex-1 overflow-y-auto px-5 py-4" @scroll.passive="onScroll" @load.capture="follow">
 				<template v-if="tab === 'activity'">
-					<div v-if="live" class="mb-4 flex items-center gap-2 rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-blue-8">
+					<div v-if="live && !pr.loop?.stalled" class="mb-4 flex items-center gap-2 rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-blue-8">
 						<span class="factory-pulse size-2 flex-none rounded-full bg-surface-blue-6" aria-hidden="true" />
 						<span>{{ liveText }}</span>
 					</div>
@@ -227,7 +241,7 @@ import { Badge, Button, LoadingIndicator, TabList, TabTrigger, Tabs, Textarea, t
 import Lightbox from "./Lightbox.vue";
 import { useNudge } from "../nudge.js";
 import { useAttachments } from "../attachments.js";
-import { COLUMN_ICONS, PR_STATE, TONE_CLASS, ago, compactingLine, elapsed, md, post, prLabel, prLive, prSteps } from "../data.js";
+import { COLUMN_ICONS, PR_STATE, TONE_CLASS, ago, compactingLine, elapsed, md, now, post, prLabel, prLive, prSteps, toDate } from "../data.js";
 
 const props = defineProps({
 	pr: { type: Object, required: true },
@@ -250,6 +264,19 @@ const liveText = computed(() => {
 	if (props.pr.state !== "looping") return "The factory is opening this PR";
 	const rounds = steps.value.filter((s) => s.pass === "fixed-and-pushed").length;
 	return `Loop running${rounds ? `, ${rounds} round${rounds === 1 ? "" : "s"} of fixes so far` : ""}. Last pass ${ago(last?.at)}; CI and the review bot re-run on each push.`;
+});
+
+// pr.loop is board.py's loop_status: the last pass, and whether the loop has gone quiet. It runs every 5 minutes.
+const loopLine = computed(() => {
+	const l = props.pr.loop;
+	if (!l) return "";
+	if (l.stalled) return `The PR loop has not run for ${elapsed(l.at)}`;
+	const left = Math.ceil((toDate(l.at).getTime() + 5 * 60000 - now.value) / 60000);
+	const next = left > 0 ? `next in about ${left}m` : "next pass is due";
+	if (!l.pass) return `No pass yet · ${next}`;
+	// what a needs-you pass found is in the amber line above already
+	const found = l.pass === "needs-you" ? "" : `: ${l.note || steps.value.findLast((s) => s.pass)?.label}`;
+	return `Last pass ${ago(l.at)}${found} · ${next}`;
 });
 
 // Activity or Chat, and wide or not, as the user last left them

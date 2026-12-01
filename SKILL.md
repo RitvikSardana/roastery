@@ -318,7 +318,7 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
      Follow the PR loop skill's "Guard review" steps on this branch: you are the reviewer, and
      Guard posts nothing to GitHub. Fix every P0 and P1 yourself (a fix that is really a card's work goes back to
      that card), re-run the related tests, commit (`fix(<area>): ...`), and review again until a review of the
-     HEAD you push has no P0 or P1. Put its link in the PR's board record (`--text`);
+     HEAD you push has no P0 or P1. Record it on the PR: `cli pr --board $B --key <k> --review-url <its link> --review "no P0/P1"`;
    - push with `cli push --board $B --key <k>` and run
      `gh pr create --repo <upstream> --base <base> --head <fork owner>:<branch>`, adding `--draft` for a draft.
      A stack's branches live in the upstream repo itself (a stack can't span a fork), and `cli push` pushes them
@@ -361,6 +361,7 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
    those args. After each pass, record every PR's report line, which the board draws as that PR's loop timeline:
    `cli pr --board $B --key <k> --pass <status> --text "<rest of its line>"`, with the status `waiting`,
    `fixed-and-pushed`, `satisfied` or `needs-you` (`--pass` sets the state too). On `needs-you`, also tell the user.
+   When a pass got a new Guard or Greptile review, add `--review-url <link> --review "<result>"`: the board shows it on the PR.
    The loop runs on every repo: it waits for CI (the full test run, since the factory ran only the
    related tests), fixes failures this PR caused, and notes ones that also fail on the base branch. It works the
    reviewer: Greptile if the repo uses it, else a local Guard review of every new HEAD through the Guard MCP (nothing

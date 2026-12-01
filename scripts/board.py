@@ -54,7 +54,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 COLUMNS = ["Backlog", "Building", "Review", "Feedback", "Fixing", "Testing", "Done", "Blocked"]
 STATES = ["planning", "running", "paused", "done", "failed"]
@@ -228,6 +228,63 @@ def threads(cards):
 	return sorted(out, key=lambda t: t["last_at"], reverse=True)
 
 
+def one_line(text, limit=200):
+	"""The first line of a markdown text, without its markers."""
+	line = next((l.strip() for l in str(text or "").splitlines() if l.strip()), "")
+	return re.sub(r"^[#>\s]+|[*`]", "", line).strip()[:limit]  # underscores stay: names like HD_TEST_KEY have them
+
+
+def needs(fid, data, permit=None):
+	"""What waits for the user on this board, one row each for the hub's inbox: {"kind", "text", "link"}. `permit` is
+	the session's permission prompt (session_permit), when it waits on one."""
+	base, out = f"/f/{fid}", []
+	if permit:
+		out.append({"kind": "permission", "text": one_line(permit), "link": base})
+	asked = set()
+	for q in data.get("interview", []):
+		if "a" not in q:  # a card's question is answered in that card's thread
+			asked.add(q.get("card"))
+			out.append({"kind": "question", "text": one_line(q.get("q")), "link": f"{base}?card={quote(q['card'])}" if q.get("card") else f"{base}?thread={q['qid']}"})
+	for p in data.get("prs", []):
+		if p.get("state") in ("needs-you", "failed"):
+			name = f"#{p['number']} {p['title']}" if p.get("number") else p["title"]
+			why = p.get("needs") or p.get("note") or ("Failed to open" if p["state"] == "failed" else "Needs you")
+			out.append({"kind": "pr", "text": f"{name}: {one_line(why)}", "link": f"{base}?pr={quote(p['key'])}"})
+	for c in data["cards"]:
+		if c["column"] == "Blocked" and c["id"] not in asked:
+			tag = (c.get("tags") or [{}])[-1].get("tag") or "blocked"
+			out.append({"kind": "blocked", "text": f"{c['title']}: {one_line(tag)}", "link": f"{base}?card={quote(c['id'])}"})
+	if data.get("state") in ("failed", "paused"):
+		out.append({"kind": "stopped", "text": one_line(data.get("status")) or ("The run failed" if data["state"] == "failed" else "The run is paused"), "link": base})
+	return out
+
+
+_panes = (0.0, frozenset())
+
+
+def tmux_panes():
+	"""Every open tmux pane id, from one tmux call kept for two seconds: the hub page polls every board."""
+	global _panes
+	if time.time() - _panes[0] > 2:
+		try:
+			out = subprocess.run(["tmux", "list-panes", "-a", "-F", "#{pane_id}"], capture_output=True, text=True, timeout=5).stdout
+		except (OSError, subprocess.SubprocessError):
+			out = ""
+		_panes = (time.time(), frozenset(out.split()))
+	return _panes[1]
+
+
+def session_open(root, data):
+	"""A cheap first check for the hub: a tmux pane this board recorded is still open. Only then is its session
+	asked anything (that costs several tmux calls a board)."""
+	try:
+		with open(os.path.join(root, ".watcher")) as f:
+			watcher = f.read().strip()
+	except OSError:
+		watcher = ""
+	return bool({watcher, (data.get("started") or {}).get("pane"), (data.get("chat_session") or {}).get("pane")} & tmux_panes())
+
+
 def summary(row):
 	"""What the hub page shows for one feature."""
 	out = {k: row[k] for k in ("fid", "feature", "project", "board")}
@@ -238,10 +295,12 @@ def summary(row):
 		return {**out, "state": "missing", "cards": 0, "columns": {}, "working": []}
 	cards = data["cards"]
 	shots = [s | {"card": c["id"]} for c in cards for s in c.get("shots", [])]
+	on = session_open(row["board"], data)
 	return {
 		**out,
 		"feature": data.get("feature") or row["feature"],
-		"state": state_of(data),
+		"state": state_of(data, on and state_of(data) == "done" and (session_status(row["board"]) or {}).get("status") == "busy"),
+		"needs": needs(row["fid"], data, session_permit(row["board"]) if on else None),
 		"status": data.get("status", ""),
 		"status_at": data.get("status_at"),
 		"updated": data.get("updated") or max((c.get("updated", "") for c in cards), default=""),
@@ -290,14 +349,17 @@ def project_of(path):
 	return os.sep.join(parts[: len(parts) - 1 - parts[::-1].index(".factory")]) if ".factory" in parts else os.path.dirname(os.path.abspath(path))
 
 
-def state_of(data):
-	"""Boards from before `status` existed have no state: infer it from the cards."""
-	if data.get("state"):
-		return data["state"]
+def state_of(data, busy=False):
+	"""Boards from before `status` existed have no state: infer it from the cards. A board marked done is "working"
+	while its session is busy or a card is outside Done."""
 	cards = data["cards"]
-	if cards and all(c["column"] == "Done" for c in cards):
-		return "done"
-	return "running" if any(c.get("tags") or c.get("working") for c in cards) else "planning"
+	if data.get("state"):
+		state = data["state"]
+	elif cards and all(c["column"] == "Done" for c in cards):
+		state = "done"
+	else:
+		state = "running" if any(c.get("tags") or c.get("working") for c in cards) else "planning"
+	return "working" if state == "done" and (busy or any(c["column"] != "Done" for c in cards)) else state
 
 
 # Agent stats come from Claude Code's own records of each workflow run: <session>/workflows/<run>.json once it ends,
@@ -522,7 +584,7 @@ def benches_detail():
 	for row in hub_rows():
 		try:
 			with board(row["board"], write=False) as data:
-				if state_of(data) == "running":
+				if state_of(data) in ("running", "working"):
 					running.append((os.path.realpath(row["project"]), data.get("feature") or row["feature"]))
 		except (LookupError, ValueError, OSError):
 			pass
@@ -674,6 +736,34 @@ def github_pr_state(url):
 	return None
 
 
+def loop_status(pr, at=None):
+	"""For a PR in the loop, its last pass: {"at", "pass", "note", "stalled"}; "pass" is None before the first one,
+	"stalled" once nothing ran for 15 minutes (the loop runs every 5). None for a PR outside the loop."""
+	log = pr.get("log") or []
+	if pr.get("state") not in ("looping", "needs-you") or not log:
+		return None
+	last = next((s for s in reversed(log) if s.get("pass")), None)
+	since = (last or log[-1])["at"]
+	age = ((at or datetime.now().astimezone()) - parse(since)).total_seconds()
+	return {"at": since, "pass": last and last["pass"], "note": last and last.get("note"), "stalled": age > 900}
+
+
+def review_of(pr):
+	"""A PR's review as {"by", "url", "text", "at"}: what `pr --review-url/--review` recorded, else the newest loop
+	note that starts with "Guard:" or "Greptile:" (boards from before those flags). None when there is none."""
+	r = pr.get("review")
+	if r:
+		named = re.match(r"(Guard|Greptile):\s*(.*)", r.get("text") or "", re.S)
+		by = named[1] if named else "Greptile" if "greptile" in (r.get("url") or "").lower() else "Guard"
+		return {**r, "by": by, "text": named[2] if named else r.get("text") or ""}
+	for s in reversed(pr.get("log") or []):
+		m = re.match(r"(Guard|Greptile):\s*(https?://\S+)?\s*(.*)", s.get("note") or "", re.S)
+		if m:
+			result = re.match(r"\(([^)]*)\)", m[3])  # "(no P0/P1). Depends on ...": the result is in the brackets
+			return {"by": m[1], "url": m[2] or "", "text": result[1] if result else m[3].strip(), "at": s["at"]}
+	return None
+
+
 def pane_of(root):
 	"""The tmux pane of the session on this board: the one its watcher last ran in, else the one the hub opened
 	(a resumed session hasn't run its watcher yet). Raises OSError when there is none: `tmux -t ""` would pick
@@ -716,23 +806,91 @@ def stop_session(root, say):
 	return None
 
 
-def session_step(root, since=None):
-	"""What the session on this board is doing now, while it's busy: its last tool call, as {"text", "at"}, plus
-	"steps": every tool call since `since` (the user's latest message), oldest first, the last 60 at most.
-	Follows the .watcher tmux pane to the Claude process, its ~/.claude/sessions file, then its transcript."""
+def session_status(root):
+	"""The status file Claude Code keeps for the session on this board ({"status", "sessionId", ...}), or None.
+	Follows the .watcher tmux pane to the Claude process, then its ~/.claude/sessions file."""
 	try:
 		pane = pane_of(root)
 		pid = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5).stdout.strip()
 		with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
-			session = json.load(f)
-		if session.get("status") != "busy":
-			return None
-		path = glob.glob(os.path.expanduser(f"~/.claude/projects/*/{session['sessionId']}.jsonl"))[0]
-		with open(path, "rb") as f:
-			f.seek(max(0, os.path.getsize(path) - 1048576))  # the tail is enough: one tool result rarely tops a megabyte
-			lines = f.read().decode(errors="replace").splitlines()[1:]  # the first line may be cut
-	except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+			return json.load(f)
+	except (OSError, ValueError, subprocess.SubprocessError):
 		return None
+
+
+def read_tail(path):
+	"""The last megabyte of a transcript, as lines: enough, one tool result rarely tops a megabyte."""
+	with open(path, "rb") as f:
+		f.seek(max(0, os.path.getsize(path) - 1048576))
+		lines = f.read().decode(errors="replace").splitlines()
+	return lines[1:] if os.path.getsize(path) > 1048576 else lines  # the first line of a cut tail is partial
+
+
+def session_tail(root):
+	"""(status, transcript path, its tail's lines) of the session on this board, or None. The board's page reads it
+	once a request and hands it to session_step and session_context."""
+	try:
+		session = session_status(root)
+		path = glob.glob(os.path.expanduser(f"~/.claude/projects/*/{session['sessionId']}.jsonl"))[0]
+		return session, path, read_tail(path)
+	except (OSError, TypeError, KeyError, IndexError):
+		return None
+
+
+_compactions = {}  # transcript path -> (bytes read, boundaries seen): each call reads only what was added
+
+
+def compactions(path):
+	"""How many times the session of this transcript compacted its context."""
+	done, n = _compactions.get(path, (0, 0))
+	if os.path.getsize(path) < done:
+		done, n = 0, 0
+	with open(path, "rb") as f:
+		f.seek(done)
+		for line in f:
+			if not line.endswith(b"\n"):  # still being written
+				break
+			done += len(line)
+			n += b'"subtype":"compact_boundary"' in line
+	_compactions[path] = (done, n)
+	return n
+
+
+def context_tokens(lines):
+	"""The tokens in a session's context now: what its newest answer was sent (new, cached and newly cached input)."""
+	for line in reversed(lines):
+		try:
+			entry = json.loads(line)
+		except ValueError:
+			continue
+		usage = (entry.get("message") or {}).get("usage") if isinstance(entry, dict) and entry.get("type") == "assistant" and not entry.get("isSidechain") else None
+		if usage:
+			n = sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+			if n:  # an answer Claude Code wrote itself (an API error) counts nothing
+				return n
+	return None
+
+
+def session_context(root, tail=None):
+	"""How much the session on this board holds in its context: {"tokens", "compactions"}, or None."""
+	tail = session_tail(root) if tail is None else tail
+	tokens = context_tokens(tail[2]) if tail else None
+	if not tokens:
+		return None
+	try:
+		return {"tokens": tokens, "compactions": compactions(tail[1])}
+	except OSError:
+		return {"tokens": tokens}
+
+
+def session_step(root, since=None, tail=None):
+	"""What the session on this board is doing now, while it's busy: its last tool call, as {"text", "at"}, plus
+	"steps": every tool call since `since` (the user's latest message), oldest first, the last 60 at most.
+	`tail` is session_tail(root) when the caller has it already (() for no session)."""
+	tail = session_tail(root) if tail is None else tail
+	if not tail or tail[0].get("status") != "busy":
+		return None
+	lines = tail[2]
 	steps = []
 	for line in reversed(lines):
 		try:
@@ -911,8 +1069,12 @@ class Handler(BaseHTTPRequestHandler):
 					pages = [n for n in ("architecture.html", "ui-matrix.html") if os.path.isfile(os.path.join(root, n))]
 					for c in data["cards"]:
 						c["working"] = [w | pace(root, w) for w in c.get("working", [])]
+					for p in data.get("prs", []):
+						p["loop"], p["review"] = loop_status(p), review_of(p)
 					working = any(c.get("open") and c.get("dispatched") for p in data.get("prs", []) for c in p.get("chat", []))
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data), "pages": pages, "project": project_of(root), "live": live(root, data), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data)) if working else None, "now": session_step(root)})
+					tail = session_tail(root) or ()  # one transcript read for the step, the Now line and the context
+					doing = session_step(root, tail=tail)
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "pages": pages, "project": project_of(root), "live": live(root, data), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail)})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/stats", path)
 			if m:
 				return self.reply(200, stats(board_for(m.group(1))))
@@ -1246,7 +1408,7 @@ def main(argv=None):
 		"ask": ["board", "text", "context", "option", "recommend", "card", "plan", "conflict", "timeout", "no_wait", "default_after"],
 		"plan": ["board", "file"],
 		"discuss": ["board", "qid", "text", "option", "recommend", "context"],
-		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "pass", "say", "ready"],
+		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "pass", "say", "ready", "review", "review_url"],
 		"push": ["board", "key", "force"],
 		"run": ["fid", "key", "cid", "n"],
 	}
@@ -1417,6 +1579,8 @@ def run(a):
 					if a.say and m.get("dispatched"):  # --ready leaves them open: the chat keeps its spinner while tests run
 						m.pop("open", None)
 				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say or a.ready, "at": now()})
+			if a.review or a.review_url:  # the latest Guard or Greptile review of this PR, shown in its panel
+				pr["review"] = {k: v for k, v in {"url": a.review_url, "text": a.review, "at": now()}.items() if v}
 			pr.update({k: v for k, v in fields.items() if v is not None}, at=now())
 			if pr["state"] != "draft":
 				pr.pop("undraft", None)
