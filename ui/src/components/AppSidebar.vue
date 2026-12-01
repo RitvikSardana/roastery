@@ -32,13 +32,13 @@
 								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2" :aria-label="`${f.needs.length} waiting for you`" />
 								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2" :aria-label="`${f.open_comments} comments waiting on agents`" />
 								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
-								<!-- room for the menu button, so the name is cut before it -->
-								<span class="w-7 flex-none" aria-hidden="true" />
+								<!-- room for the menu button only while it shows, so the name is cut before it -->
+								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>
 						</SidebarItem>
 						<!-- always visible on touch, on hover or focus with a mouse -->
 						<Dropdown :options="[{ label: f.archived ? 'Unarchive' : 'Archive', icon: f.archived ? 'lucide-archive-restore' : 'lucide-archive', onClick: () => archive(f) }]" align="end">
-							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:focus:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
+							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
 						</Dropdown>
 					</div>
 					<div v-if="!active.length" class="px-2 py-1 text-sm text-ink-gray-5">No features yet</div>
@@ -55,13 +55,13 @@
 								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" theme="amber" class="ml-2" :aria-label="`${f.needs.length} waiting for you`" />
 								<Badge v-else-if="!f.archived && f.open_comments" :label="f.open_comments" class="ml-2" :aria-label="`${f.open_comments} comments waiting on agents`" />
 								<span v-else-if="!f.archived && f.working?.length" class="factory-pulse ml-2 size-2 rounded-full bg-surface-blue-6" :aria-label="`${f.working.length} agents working`" />
-								<!-- room for the menu button, so the name is cut before it -->
-								<span class="w-7 flex-none" aria-hidden="true" />
+								<!-- room for the menu button only while it shows, so the name is cut before it -->
+								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>
 						</SidebarItem>
 						<!-- always visible on touch, on hover or focus with a mouse -->
 						<Dropdown :options="[{ label: f.archived ? 'Unarchive' : 'Archive', icon: f.archived ? 'lucide-archive-restore' : 'lucide-archive', onClick: () => archive(f) }]" align="end">
-							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:focus:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
+							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
 						</Dropdown>
 					</div>
 				</SidebarSection>
