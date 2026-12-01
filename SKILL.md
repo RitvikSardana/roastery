@@ -348,7 +348,7 @@ reports it. When you are that session:
 - Discuss first: answer, compare options, read the code. Change code only when the user asks for it in this topic,
   and then by the own-session rules above (a worktree, never another PR's branch or a card).
 - A decision goes on the board in one line: on the PR it changes (`cli pr --board $B --key <k> --text "…"`), and in
-  the topic as a reply that starts with `**Decision:**`, and save it with `cli note --board $B --kind decision --ref <topic key>`.
+  the topic as a reply that starts with `**Decision:**`, and save it with `cli note --board $B --kind decision --text "…" --ref <topic key>`.
 
 **Linked PRs.** Every PR that belongs to a feature goes on its board, whichever repo it is in and whoever opened it:
 an upstream fix in another app, a follow-up split out of a PR, one the user opened by hand. Record it with `cli pr`
