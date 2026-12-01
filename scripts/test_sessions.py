@@ -1,0 +1,435 @@
+#!/usr/bin/env python3
+"""Checks for board.py that need no Claude session and no real tmux: `python3 scripts/test_board.py`.
+tmux and the terminal are faked (see Tmux), the hub and HOME are temp folders."""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import types
+import urllib.error
+import urllib.request
+
+TMP = tempfile.mkdtemp(prefix="factory-test-")
+os.environ["FACTORY_HUB"] = os.path.join(TMP, "hub.json")
+os.environ["HOME"] = TMP  # ~/.claude/sessions and ~/.claude/projects are read from here
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import board  # noqa: E402
+
+REAL_RUN = subprocess.run
+SID = "0a1b2c3d-1111-2222-3333-444455556666"
+
+
+class Tmux:
+	"""Stands in for subprocess.run inside board.py: a tmux server that started at `since` with the panes in
+	`panes`. Every command is kept in `calls`; a new session gets pane %99."""
+
+	def __init__(self, panes=(), since=0):
+		self.panes, self.since, self.calls = set(panes), since, []
+		self.pgrep = ""  # what `pgrep -af board.py` lists
+
+	def __call__(self, cmd, **kw):
+		self.calls.append(cmd)
+		out = ""
+		if cmd[0] == "tmux" and "new-session" in cmd:
+			self.panes.add("%99")
+			out = "%99\n"
+		elif cmd[0] == "tmux" and "#{start_time}" in cmd:
+			out = f"{self.since}\n"
+		elif cmd[0] == "tmux" and "#{pane_id}" in cmd and "-t" in cmd:
+			pane = cmd[cmd.index("-t") + 1]
+			out = pane + "\n" if pane in self.panes else ""
+		elif cmd[0] == "tmux" and "#{pane_pid}" in cmd:
+			out = "4242\n"  # see claude_status
+		elif cmd[0] == "pgrep":
+			out = self.pgrep
+		return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
+
+
+@contextlib.contextmanager
+def tmux(**kw):
+	fake = Tmux(**kw)
+	board.subprocess.run = fake
+	try:
+		yield fake
+	finally:
+		board.subprocess.run = REAL_RUN
+
+
+def cli(*args):
+	out = io.StringIO()
+	with contextlib.redirect_stdout(out):
+		board.main([str(a) for a in args])
+	return out.getvalue()
+
+
+def new_board(name):
+	root = os.path.join(TMP, name, ".factory", "demo")
+	cli("init", "--board", root, "--feature", "Demo", "--project", os.path.join(TMP, name))
+	return root
+
+
+def edit(root):
+	return board.board(root)
+
+
+def save_session(root, who=None, sid=SID):
+	"""As a watcher would: the session id on the board, and Claude's transcript of it."""
+	os.makedirs(os.path.join(TMP, ".claude", "projects", "p"), exist_ok=True)
+	open(os.path.join(TMP, ".claude", "projects", "p", f"{sid}.jsonl"), "w").close()
+	with open(board.mark(root, who, "session"), "w") as f:
+		f.write(f"{sid}\n{TMP}")
+
+
+def claude_status(status):
+	"""The status file Claude Code keeps for the process in a pane (the fake tmux says every pane runs pid 4242)."""
+	os.makedirs(os.path.join(TMP, ".claude", "sessions"), exist_ok=True)
+	with open(os.path.join(TMP, ".claude", "sessions", "4242.json"), "w") as f:
+		json.dump({"status": status, "sessionId": SID}, f)
+
+
+def say(root, key, text, kind="prs"):
+	"""A message from the user in a chat, as the board's page posts it."""
+	with board.board(root) as data:
+		chat = next(x for x in data[kind] if x["key"] == key).setdefault("chat", [])
+		chat.append({"cid": f"m{len(chat) + 1}", "by": "user", "text": text, "at": board.now(), "open": True})
+
+
+def chat(root, key, kind="prs"):
+	with board.board(root, write=False) as data:
+		return next(x for x in data[kind] if x["key"] == key).get("chat", [])
+
+
+def two_prs(name):
+	"""A board with a card and two PRs: pr1's chat has its own session, pr2's is the board's."""
+	root = new_board(name)
+	cli("card", "--board", root, "--id", "a", "--title", "A")
+	cli("pr", "--board", root, "--key", "pr1", "--title", "One")
+	cli("pr", "--board", root, "--key", "pr2", "--title", "Two")
+	with board.board(root) as data:
+		data["prs"][0]["own_session"] = True
+	return root
+
+
+@contextlib.contextmanager
+def server():
+	httpd = board.ThreadingHTTPServer(("127.0.0.1", 0), board.Handler)
+	threading.Thread(target=httpd.serve_forever, daemon=True).start()
+	try:
+		yield f"http://127.0.0.1:{httpd.server_address[1]}"
+	finally:
+		httpd.shutdown()
+
+
+def post(base, fid, action, body):
+	req = urllib.request.Request(f"{base}/api/f/{fid}/{action}", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
+	try:
+		with urllib.request.urlopen(req, timeout=10) as r:
+			return r.status, json.load(r)
+	except urllib.error.HTTPError as e:
+		return e.code, json.load(e)
+
+
+def get(base, fid):
+	with urllib.request.urlopen(f"{base}/api/f/{fid}", timeout=10) as r:
+		return json.load(r)
+
+
+def fid_of(root):
+	with board.board(root, write=False) as data:
+		return data.get("fid") or next(r["fid"] for r in board.hub_rows() if r["board"] == os.path.abspath(root))
+
+
+# ---- step 1: a stopped session, and resuming it
+
+
+def test_session_script():
+	assert board.session_script("/a b", "it's /ritvik-factory X") == "#!/bin/zsh -il\ncd '/a b' && exec claude 'it'\"'\"'s /ritvik-factory X'\n"
+	assert board.session_script("/p", "go on", SID) == f"#!/bin/zsh -il\ncd /p && exec claude --resume {SID} 'go on'\n"
+
+
+def test_markers():
+	root = new_board("markers")
+	assert board.mark(root) == os.path.join(root, ".watcher")
+	assert board.mark(root, None, "session") == os.path.join(root, ".session")
+	assert board.mark(root, "pr-a/b c") == os.path.join(root, ".watcher-pr-a-b-c")  # a key never leaves the board's folder
+	board.mark_watching(root, "%5", f"{SID}\n/x")
+	assert open(os.path.join(root, ".watcher")).read() == "%5" and open(os.path.join(root, ".session")).read() == f"{SID}\n/x"
+	board.mark_watching(root, "%6", "")  # no session id found: the last one stays
+	assert open(os.path.join(root, ".session")).read() == f"{SID}\n/x"
+	assert board.saved_session(root) == (None, None)  # Claude has no such conversation
+	save_session(root)
+	assert board.saved_session(root) == (SID, TMP)
+
+
+def test_pane_of_ignores_panes_from_before_a_reboot():
+	root = new_board("panes")
+	board.mark_watching(root, "%5", "")
+	with tmux(panes={"%5"}, since=0):
+		assert board.pane_of(root) == "%5"
+	with tmux(panes={"%5"}, since=time.time() + 60):  # the tmux server started after the marker: %5 is someone else's
+		try:
+			board.pane_of(root)
+			raise AssertionError("a pane from before the reboot was used")
+		except OSError:
+			pass
+		with board.board(root, write=False) as data:
+			assert not board.live(root, data)
+	with tmux(panes=set()):  # the pane closed: not live, though the watcher ran a moment ago
+		with board.board(root, write=False) as data:
+			assert not board.live(root, data)
+	board.mark_watching(root, "", "")  # a session outside tmux: its watcher's time is all there is
+	with tmux():
+		with board.board(root, write=False) as data:
+			assert board.live(root, data)
+
+
+def test_stopped():
+	root = new_board("stopped")
+	cli("card", "--board", root, "--id", "a", "--title", "A")
+	with board.board(root, write=False) as data:
+		assert board.waiting(data)  # a card that isn't Done
+		assert not board.stopped(root, data, alive=False)  # no session was ever here
+		assert not board.stopped(root, {**data, "started": {"at": board.now()}}, alive=True)
+		assert board.stopped(root, {**data, "started": {"at": board.now()}}, alive=False)
+	save_session(root)
+	cli("move", "--board", root, "--id", "a", "--column", "Done")
+	with board.board(root, write=False) as data:
+		assert not board.stopped(root, data, alive=False)  # finished and quiet
+	cli("pr", "--board", root, "--key", "pr1", "--title", "One", "--state", "looping")
+	with board.board(root, write=False) as data:
+		assert board.stopped(root, data, alive=False)
+	cli("pr", "--board", root, "--key", "pr1", "--state", "merged")
+	with board.board(root, write=False) as data:
+		assert not board.stopped(root, data, alive=False)
+	with edit(root) as data:
+		data["prs"][0]["chat"] = [{"cid": "m1", "by": "user", "text": "hi", "at": board.now(), "open": True}]
+	with board.board(root, write=False) as data:
+		assert board.stopped(root, data, alive=False)
+
+
+def test_revive_resumes_the_saved_session():
+	root = new_board("revive")
+	cli("card", "--board", root, "--id", "a", "--title", "A")
+	fid = fid_of(root)
+	save_session(root)
+	with server() as base, tmux() as fake:
+		assert get(base, fid)["stopped"] is True
+		status, out = post(base, fid, "revive", {})
+		assert status == 200 and out["started"]["pane"] == "%99", out
+		script = open(os.path.join(root, "start.sh")).read()
+		assert script.startswith(f"#!/bin/zsh -il\ncd {TMP} && exec claude --resume {SID} 'This session had stopped"), script
+		assert f"board.py watch --board {root}" in script
+		assert any("new-session" in c for c in fake.calls)
+		payload = get(base, fid)
+		assert payload["live"] is True and payload["stopped"] is False
+		status, out = post(base, fid, "revive", {})  # one is running now
+		assert status == 409, out
+
+
+def test_revive_without_a_session_id_starts_fresh():
+	root = new_board("fresh")
+	cli("card", "--board", root, "--id", "a", "--title", "A")
+	cli("comment", "--board", root, "--id", "a", "--text", "Make it blue")
+	with edit(root) as data:
+		data["started"] = {"at": "2020-01-01T00:00:00+00:00", "pane": "%1"}
+		data["cards"][0]["comments"][0]["dispatched"] = True  # the dead session had it
+	fid = fid_of(root)
+	with server() as base, tmux():
+		assert get(base, fid)["stopped"] is True
+		status, out = post(base, fid, "revive", {})
+		assert status == 200, out
+	script = open(os.path.join(root, "start.sh")).read()
+	assert "--resume" not in script and "/ritvik-factory The session on the board at" in script and "RESUME.md" in script, script
+	with board.board(root, write=False) as data:
+		assert "dispatched" not in data["cards"][0]["comments"][0]  # the new session's watcher reports it again
+
+
+# ---- step 2: a PR chat with its own session
+
+
+def test_own_session():
+	assert not board.own_session({}, {"key": "a"})
+	assert board.own_session({}, {"key": "a", "own_session": True})
+	assert board.own_session({"pr_sessions": True}, {"key": "a"})  # every PR of a new feature
+	assert board.watch_cmd("/b") == "board.py watch --board /b" and board.watch_cmd("/b", "pr-x") == "board.py watch --board /b --pr x"
+
+
+def test_watchers_split_the_chats():
+	root = two_prs("split")
+	say(root, "pr1", "for the PR's own session")
+	say(root, "pr2", "for the board's session")
+	cli("comment", "--board", root, "--id", "a", "--text", "a card comment")
+	# the board's watcher: the comment and pr2's chat, never pr1's
+	found = json.loads(cli("watch", "--board", root))
+	assert [e["pr_chat"]["key"] for e in found if "pr_chat" in e] == ["pr2"], found
+	assert [e["id"] for e in found if "comments" in e] == ["a"], found
+	assert "dispatched" not in chat(root, "pr1")[0]
+	assert open(os.path.join(root, ".watcher")).read() is not None and not os.path.exists(os.path.join(root, ".watcher-pr-pr1"))
+	# pr1's own watcher: its chat only, and its own marker
+	say(root, "pr2", "another one for the board")
+	cli("comment", "--board", root, "--id", "a", "--text", "another comment")
+	found = json.loads(cli("watch", "--board", root, "--pr", "pr1"))
+	assert len(found) == 1 and found[0]["pr_chat"]["key"] == "pr1" and found[0]["messages"][0]["text"] == "for the PR's own session", found
+	assert os.path.exists(os.path.join(root, ".watcher-pr-pr1"))
+	assert chat(root, "pr1")[0]["dispatched"] and "dispatched" not in chat(root, "pr2")[1]
+	# its "mark ready" reaches it too
+	with board.board(root) as data:
+		data["prs"][0].update(state="draft", undraft={"at": board.now()})
+	found = json.loads(cli("watch", "--board", root, "--pr", "pr1"))
+	assert [p["key"] for p in found[0]["mark_ready"]] == ["pr1"], found
+	for bad in (["watch", "--all", "--pr", "pr1"], ["watch", "--board", root, "--pr", "nope"]):
+		try:
+			cli(*bad)
+			raise AssertionError(bad)
+		except SystemExit:
+			pass
+
+
+def test_ask_leaves_own_session_chats():
+	root = two_prs("ask")
+	say(root, "pr1", "not for the board's session")
+	try:
+		cli("ask", "--board", root, "--text", "Blue or green?", "--timeout", "0")
+		raise AssertionError("ask returned without an answer")
+	except SystemExit as e:
+		assert "no answer yet" in str(e)
+	assert "dispatched" not in chat(root, "pr1")[0]
+	say(root, "pr2", "for the board's session")
+	out = json.loads(cli("ask", "--board", root, "--text", "Blue or green?", "--timeout", "0"))
+	assert [e["pr"]["key"] for e in out["pr_chat"]] == ["pr2"], out
+
+
+def test_pr_chat_starts_and_resumes_its_own_session():
+	root = two_prs("prchat")
+	fid = fid_of(root)
+	script = os.path.join(root, "start-pr-pr1.sh")
+	with server() as base, tmux() as fake:
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": False} and "session" not in get(base, fid)["prs"][1]
+		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "Rebase it"})[0] == 200
+		text = open(script).read()
+		assert "exec claude '/ritvik-factory You are the session for one pull request, pr1 (One), on the board at" in text and f"board.py watch --board {root} --pr pr1" in text and "--resume" not in text, text
+		with board.board(root, write=False) as data:
+			assert data["prs"][0]["started"]["pane"] == "%99" and "chat_session" not in data and "started" not in data
+		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "And retitle it"})[0] == 200
+		assert sum("new-session" in c for c in fake.calls) == 1  # the second message waits for the same session
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["prs"][0]["session"]["live"] is True
+		# Nudge, Allow and Stop reach the PR's pane, not the board's (which has none here)
+		claude_status("idle")
+		assert post(base, fid, "nudge", {})[0] == 409
+		assert post(base, fid, "nudge", {"pr": "pr1"})[0] == 200
+		assert ["tmux", "send-keys", "-t", "%99", "Enter"] in fake.calls
+		with board.board(root) as data:
+			data["prs"][0]["chat"][0]["dispatched"] = True
+		assert post(base, fid, "pr-stop", {"key": "pr1"})[0] == 200
+		assert ["tmux", "send-keys", "-t", "%99", "Escape"] in fake.calls
+		# the pane dies (a reboot): the chat's session is stopped, and the next message carries the old conversation on
+		fake.panes.clear()
+		with board.board(root) as data:
+			data["prs"][0]["started"]["at"] = "2020-01-01T00:00:00+00:00"
+		say(root, "pr1", "still there?")
+		save_session(root, "pr-pr1")
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": True}
+		assert get(base, fid)["stopped"] is False  # the board's own session never was
+		assert post(base, fid, "revive", {"pr": "pr1"})[0] == 200
+		text = open(script).read()
+		assert f"exec claude --resume {SID} 'This session had stopped" in text and "--pr pr1" in text, text
+		assert post(base, fid, "revive", {"pr": "pr1"})[0] == 409
+		assert post(base, fid, "revive", {"pr": "nope"})[0] == 400
+		# a PR without its own session keeps the board's way: one session for the board's chats
+		assert post(base, fid, "pr-chat", {"key": "pr2", "text": "Hello"})[0] == 200
+		with board.board(root, write=False) as data:
+			assert data["chat_session"]["pane"] == "%99" and "started" not in data["prs"][1]
+		# and the user can give it one
+		assert post(base, fid, "pr-own", {"key": "pr2"})[0] == 200
+		assert "session" in get(base, fid)["prs"][1]
+
+
+def test_idle_tells_the_watchers_apart():
+	root = two_prs("idle")
+	board.mark_watching(root, "%5", "")
+	board.mark_watching(root, "%6", "", "pr-pr1")
+	claude_status("idle")
+	with tmux(panes={"%5", "%6"}) as fake:
+		assert board.session_idle(root) and board.session_idle(root, "pr-pr1")
+		fake.pgrep = f"77 python3 /s/board.py watch --board {root} --pr pr1\n"
+		assert board.session_idle(root) and not board.session_idle(root, "pr-pr1")
+		fake.pgrep = f"77 python3 /s/board.py watch --board {root} --pr pr10\n78 python3 /s/board.py watch --board {root}\n"
+		assert not board.session_idle(root) and board.session_idle(root, "pr-pr1")
+
+
+# ---- step 3: topics
+
+
+def test_topic_cli_and_watcher():
+	root = two_prs("topics")
+	try:
+		cli("topic", "--board", root, "--key", "token-expiry", "--say", "hello")
+		raise AssertionError("replied in a topic that isn't there")
+	except SystemExit:
+		pass
+	cli("topic", "--board", root, "--key", "token-expiry", "--title", "Token expiry design")
+	say(root, "token-expiry", "How long should a token live?", "topics")
+	say(root, "pr2", "for the board's session")
+	# the topic's own watcher: its messages only, named as a topic, with how to reply
+	found = json.loads(cli("watch", "--board", root, "--topic", "token-expiry"))
+	assert len(found) == 1 and found[0]["topic_chat"] == {"key": "token-expiry", "title": "Token expiry design"} and "pr_chat" not in found[0], found
+	assert found[0]["messages"][0]["text"] == "How long should a token live?" and f"topic --board {root} --key token-expiry --say" in found[0]["reply"]
+	assert os.path.exists(os.path.join(root, ".watcher-topic-token-expiry"))
+	# the board's watcher never hears a topic
+	say(root, "token-expiry", "And refresh tokens?", "topics")
+	found = json.loads(cli("watch", "--board", root))
+	assert [e["pr_chat"]["key"] for e in found] == ["pr2"], found
+	assert "dispatched" not in chat(root, "token-expiry", "topics")[1]
+	# the reply closes what the watcher handed over; the newer message stays open for the next pass
+	cli("topic", "--board", root, "--key", "token-expiry", "--say", "**Decision:** one hour.")
+	msgs = chat(root, "token-expiry", "topics")
+	assert "open" not in msgs[0] and msgs[1].get("open") and msgs[2]["by"] == "factory", msgs
+	try:
+		cli("watch", "--board", root, "--topic", "nope")
+		raise AssertionError("watched a topic that isn't there")
+	except SystemExit:
+		pass
+
+
+def test_topic_routes():
+	root = two_prs("topicapi")
+	fid = fid_of(root)
+	with server() as base, tmux() as fake:
+		assert post(base, fid, "topic", {"title": "  "})[0] == 400
+		status, out = post(base, fid, "topic", {"title": "Meta app setup"})
+		assert status == 200 and out["topic"]["key"] == "meta-app-setup", out
+		assert post(base, fid, "topic", {"title": "Meta app setup"})[1]["topic"]["key"] == "meta-app-setup-2"
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["topics"][0]["session"] == {"live": False, "stopped": False}
+		assert post(base, fid, "topic-chat", {"key": "nope", "text": "x"})[0] == 400
+		assert post(base, fid, "topic-chat", {"key": "meta-app-setup", "text": "Which permissions does the app need?"})[0] == 200
+		text = open(os.path.join(root, "start-topic-meta-app-setup.sh")).read()
+		assert "You are the session for one topic, meta-app-setup (Meta app setup), on the board at" in text and f"board.py watch --board {root} --topic meta-app-setup" in text and "change code only when the user asks" in text, text
+		with board.board(root, write=False) as data:
+			assert data["topics"][0]["started"]["pane"] == "%99" and data["topics"][0]["chat"][0]["open"] and "chat_session" not in data
+		board.SESSION_STATES.clear()
+		payload = get(base, fid)
+		assert payload["topics"][0]["session"]["live"] is True and payload["stopped"] is False
+		assert post(base, fid, "topic-stop", {"key": "meta-app-setup"})[0] == 200
+		assert ["tmux", "send-keys", "-t", "%99", "Escape"] in fake.calls
+		assert chat(root, "meta-app-setup", "topics")[-1].get("stop")
+		assert post(base, fid, "revive", {"topic": "meta-app-setup"})[0] == 409  # it is live
+
+
+if __name__ == "__main__":
+	tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+	for name, fn in tests:
+		fn()
+		print(f"ok  {name}")
+	print(f"{len(tests)} passed")
+	shutil.rmtree(TMP, ignore_errors=True)

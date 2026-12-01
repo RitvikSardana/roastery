@@ -61,8 +61,18 @@
 					<span class="truncate">Now: {{ data.now.text }}</span>
 				</span>
 				<span v-else-if="data.status" class="min-w-0 flex-1 truncate text-sm text-ink-gray-5" :title="data.status">{{ data.status }}</span>
-				<div v-if="prs.length || prLinks.length || data.ready" class="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto" aria-label="Pull requests">
-					<span v-if="!prs.length && !prLinks.length" class="text-sm text-ink-gray-5">Ready: the factory is splitting this into PRs</span>
+				<div class="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto" aria-label="Topics and pull requests">
+					<span v-if="data.ready && !prs.length && !prLinks.length" class="text-sm text-ink-gray-5">Ready: the factory is splitting this into PRs</span>
+					<!-- side conversations that are not about one PR, each with its own session -->
+					<Dropdown :options="topicOptions" align="end">
+						<Button variant="subtle" size="sm" icon-left="lucide-messages-square" icon-right="lucide-chevron-down">
+							<span class="flex items-center gap-1.5">
+								{{ topics.length ? `${topics.length} topic${topics.length > 1 ? "s" : ""}` : "Topics" }}
+								<LoadingIndicator v-if="topics.some(prWorking)" class="size-3" aria-label="The factory is working on your message" />
+								<span v-else-if="topics.some(topicUnread)" class="size-1.5 rounded-full bg-surface-blue-6" aria-label="The factory replied" />
+							</span>
+						</Button>
+					</Dropdown>
 					<Dropdown v-if="prs.length || prLinks.length" :options="prOptions" align="end">
 						<Button variant="subtle" size="sm" icon-left="lucide-git-pull-request" icon-right="lucide-chevron-down">
 							<span class="flex items-center gap-1.5">
@@ -78,16 +88,28 @@
 			<!-- A session that asks mid-run (`board.py ask`) waits on the answer, so the question sits above the board -->
 			<!-- a long question scrolls inside the strip, so the board below stays in reach -->
 			<!-- the session waits on a permission prompt in its terminal: everything stops until someone answers it -->
-			<div v-if="data.permit" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
+			<div v-if="permitOn" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
 				<div class="mx-auto flex max-w-2xl flex-col gap-3">
 					<div class="flex items-center gap-1.5 text-xs font-medium text-ink-amber-7">
-						<span class="lucide-shield-question size-3.5" aria-hidden="true" />The factory is waiting for your OK to run this
+						<span class="lucide-shield-question size-3.5" aria-hidden="true" />{{ permitOn.asks }} is waiting for your OK to run this
 					</div>
-					<pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-4 bg-surface-gray-2 p-3 font-mono text-sm text-ink-gray-8">{{ data.permit }}</pre>
+					<pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-4 bg-surface-gray-2 p-3 font-mono text-sm text-ink-gray-8">{{ permitOn.permit }}</pre>
 					<div class="flex gap-2">
 						<Button label="Allow once" variant="solid" :loading="permitting === true" @click="permit(true)" />
 						<Button label="Deny" variant="subtle" :loading="permitting === false" @click="permit(false)" />
 					</div>
+				</div>
+			</div>
+			<!-- the session died (a reboot, a closed terminal) with work still waiting: one click brings it back -->
+			<div v-if="stoppedOn" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
+				<div class="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-3 rounded-4 bg-surface-gray-2 px-4 py-3">
+					<span class="lucide-power-off size-4 flex-none text-ink-gray-6" aria-hidden="true" />
+					<div class="min-w-48 flex-1">
+						<p class="text-base text-ink-gray-8">{{ stoppedOn.name }} has stopped.</p>
+						<p class="mt-0.5 text-sm text-ink-gray-6">Resume it to carry on with what waits here.</p>
+						<ErrorMessage :message="reviveError" class="mt-1" />
+					</div>
+					<Button label="Resume session" variant="solid" :loading="reviving" @click="revive" />
 				</div>
 			</div>
 			<div v-if="data.cards.length && openAsk.length" class="max-h-[65vh] flex-none overflow-y-auto border-b border-outline-gray-2 px-4 sm:px-6" :class="askCollapsed ? 'py-2.5' : 'py-5'">
@@ -222,6 +244,7 @@
 		<Transition name="panel" :duration="{ enter: 560, leave: 340 }">
 			<CardPanel v-if="selected" :card="selected" :asks="openAsk.filter((q) => q.card === selected.id)" :fid="fid" :columns="columns" :run="{ state: data.state, status: data.status }" @close="closeCard" @changed="poll.reload" />
 			<PrPanel v-else-if="selectedPr" :pr="selectedPr" :all-cards="data.cards" :fid="fid" :step="data.step" :idle="data.idle" :compacting="data.compacting" :permit="!!data.permit" @close="closeCard" @open-card="openCard" @changed="poll.reload" />
+			<PrPanel v-else-if="selectedTopic" topic :pr="selectedTopic" :all-cards="data.cards" :fid="fid" @close="closeCard" @changed="poll.reload" />
 			<QuestionThread v-else-if="selectedThread" :question="selectedThread" :fid="fid" :live="data.live" :idle="data.idle" :compacting="data.compacting" @close="closeCard" @changed="poll.reload" />
 		</Transition>
 	</Teleport>
@@ -229,6 +252,24 @@
 	<DecisionsDialog v-model:open="notesOpen" :fid="fid" :notes="data?.notes" @changed="poll.reload" />
 	<Dialog v-model:open="planOpen" size="3xl" title="Plan" :description="data?.final_plan ? 'The plan the cards come from' : 'Your plan, as you shared it'">
 		<PlanDocs :final-plan="data?.final_plan" :plan="data?.plan" />
+	</Dialog>
+	<Dialog
+		v-model:open="topicOpen"
+		title="New topic"
+		:actions="[{ label: 'Create topic', variant: 'solid', loading: topicCreating, onClick: createTopic }]"
+	>
+		<form class="flex flex-col gap-3" @submit.prevent="createTopic">
+			<TextInput
+				v-model="topicTitle"
+				label="Title"
+				placeholder="e.g. Token expiry design"
+				description="A side conversation that is not about one PR. It gets its own session, so it never waits behind the board."
+				maxlength="80"
+				required
+				autofocus
+			/>
+			<ErrorMessage :message="topicError" />
+		</form>
 	</Dialog>
 	<ReadyDialog v-if="data" v-model:open="readyOpen" :fid="fid" :prs="prs" :cards="data.cards" :own-app="ownApp" @done="poll.reload" />
 </template>
@@ -251,6 +292,7 @@ import {
 	Progress,
 	ScrollArea,
 	Skeleton,
+	TextInput,
 	Tooltip,
 	toast,
 } from "frappe-ui";
@@ -347,12 +389,50 @@ const prOptions = computed(() => {
 const prWorking = (p) => !!p.chat?.some((m) => m.open);
 const prSeen = useLocalStorage("factory-pr-seen", {});
 if (prSeen.value[props.fid] === undefined) prSeen.value = { ...prSeen.value, [props.fid]: new Date().toISOString() };
-const prUnread = (p) => {
+const prUnread = (p, id = p.key) => {
 	const last = p.chat?.at(-1);
 	if (!last || last.by !== "factory") return false;
-	const seen = [prSeen.value[props.fid], prSeen.value[`${props.fid}/${p.key}`]].filter(Boolean).sort().at(-1);
+	const seen = [prSeen.value[props.fid], prSeen.value[`${props.fid}/${id}`]].filter(Boolean).sort().at(-1);
 	return !seen || new Date(last.at) > new Date(seen);
 };
+// Topics: chats that are not about one PR. Each row carries the same working and unread marks as a PR's
+const topics = computed(() => data.value?.topics || []);
+const topicUnread = (t) => prUnread(t, `topic-${t.key}`);
+const topicOptions = computed(() => [
+	...topics.value.map((t) => ({
+		label: t.title,
+		icon: "lucide-message-square",
+		onClick: () => openTopic(t.key),
+		slots: {
+			label: () =>
+				h("span", { class: "flex min-w-0 items-center gap-2" }, [
+					h("span", { class: "max-w-[calc(100vw-9rem)] truncate sm:max-w-md" }, t.title),
+					prWorking(t)
+						? h(LoadingIndicator, { class: "size-3 flex-none", title: "Working on your message" })
+						: topicUnread(t) && h("span", { class: "size-1.5 flex-none rounded-full bg-surface-blue-6", title: "The factory replied" }),
+				]),
+		},
+	})),
+	{ label: "New topic", icon: "lucide-plus", onClick: () => ((topicTitle.value = ""), (topicError.value = ""), (topicOpen.value = true)) },
+]);
+const topicOpen = ref(false);
+const topicTitle = ref("");
+const topicError = ref("");
+const topicCreating = ref(false);
+async function createTopic() {
+	if (!topicTitle.value.trim()) return (topicError.value = "Give the topic a title.");
+	topicCreating.value = true;
+	topicError.value = "";
+	try {
+		const { topic } = await post(props.fid, "topic", { title: topicTitle.value });
+		topicOpen.value = false;
+		await poll.reload();
+		openTopic(topic.key);
+	} catch (e) {
+		topicError.value = e.message;
+	}
+	topicCreating.value = false;
+}
 // how far up its stack a PR sits: 0 for one on the base branch
 const stackDepth = (p, n = 0) => {
 	const below = p.on && n < 10 && prs.value.find((x) => x.key === p.on);
@@ -429,12 +509,34 @@ const permitting = ref(null);
 async function permit(allow) {
 	permitting.value = allow;
 	try {
-		await post(props.fid, "permit", { allow });
+		await post(props.fid, "permit", { allow, ...permitOn.value.body });
 		poll.reload();
 	} catch (e) {
 		toast.error(e.message);
 	}
 	permitting.value = null;
+}
+// a session that stopped with work waiting; the notice goes away once the resumed one is live
+// every session here: the board's, then each chat that has its own. The strips at the top show one at a time
+const sessions = computed(() => [
+	{ name: "The factory's session on this board", asks: "The factory", body: {}, permit: data.value.permit, stopped: data.value.stopped },
+	...prs.value.filter((p) => p.session).map((p) => ({ name: `The session of ${prLabel(p)}`, asks: `The session of ${prLabel(p)}`, body: { pr: p.key }, ...p.session })),
+	...topics.value.map((t) => ({ name: `The session of the topic ${t.title}`, asks: `The session of the topic ${t.title}`, body: { topic: t.key }, ...t.session })),
+]);
+const permitOn = computed(() => sessions.value.find((s) => s.permit));
+const stoppedOn = computed(() => sessions.value.find((s) => s.stopped));
+const reviving = ref(false);
+const reviveError = ref("");
+async function revive() {
+	reviving.value = true;
+	reviveError.value = "";
+	try {
+		await post(props.fid, "revive", stoppedOn.value.body);
+		poll.reload();
+	} catch (e) {
+		reviveError.value = e.message;
+	}
+	reviving.value = false;
 }
 const statsOpen = ref(false);
 const notesOpen = ref(false);
@@ -476,9 +578,11 @@ const openCard = (id) => router.replace({ query: { card: id } });
 const closeCard = () => router.replace({ query: {} });
 const selectedPr = computed(() => prs.value.find((p) => p.key === route.query.pr));
 const openPr = (key) => router.replace({ query: { pr: key } });
+const selectedTopic = computed(() => topics.value.find((t) => t.key === route.query.topic));
+const openTopic = (key) => router.replace({ query: { topic: key } });
 // an open chat reads every reply as it lands
 watch(
-	() => selectedPr.value && [selectedPr.value.key, selectedPr.value.chat?.at(-1)?.at],
+	() => (selectedPr.value ? [selectedPr.value.key, selectedPr.value.chat?.at(-1)?.at] : selectedTopic.value && [`topic-${selectedTopic.value.key}`, selectedTopic.value.chat?.at(-1)?.at]),
 	(v) => v && (prSeen.value = { ...prSeen.value, [`${props.fid}/${v[0]}`]: new Date(Math.max(Date.now(), new Date(v[1] || 0))).toISOString() }), // the VM clock can run ahead
 	{ immediate: true },
 );
