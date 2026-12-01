@@ -11,22 +11,25 @@
 			:class="wide ? 'sm:w-[min(1000px,90vw)]' : 'sm:w-[520px]'"
 			@keydown.esc="emit('close')"
 		>
-			<header class="panel-content flex flex-none items-start gap-3 px-5 pb-2 pt-4">
+			<header class="panel-content flex flex-none items-start gap-3 px-5 pb-4 pt-4">
 				<div class="min-w-0 flex-1">
 					<h2 class="text-lg font-semibold leading-snug text-ink-gray-9">{{ prLabel(pr) }}</h2>
 					<div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
 						<Badge :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
 						<span v-if="pr.branch" class="truncate font-mono text-xs">{{ pr.branch }} → {{ pr.base || "base" }}</span>
 					</div>
-					<p v-if="pr.state === 'needs-you' && pr.needs" class="mt-2 rounded bg-surface-amber-2 px-3 py-2 text-sm text-ink-amber-7" role="alert">
-						<span class="font-medium">Needs you:</span> {{ pr.needs }}
+					<!-- one quiet list: why it needs the user, the loop, the review. The badge above carries the colour -->
+					<div v-if="(pr.state === 'needs-you' && pr.needs) || loopLine || pr.review" class="mt-3 flex flex-col gap-2">
+					<p v-if="pr.state === 'needs-you' && pr.needs" class="flex items-start gap-2 text-sm text-ink-gray-8" role="alert">
+						<span class="lucide-hand mt-0.5 size-3.5 flex-none text-ink-amber-7" aria-hidden="true" />
+						<span class="min-w-0 break-words">{{ pr.needs }}</span>
 					</p>
 					<!-- the loop and the review at a glance: when it last ran, when it runs next, what the reviewer said -->
-					<p v-if="loopLine" class="mt-2 flex items-start gap-1.5 text-sm" :class="pr.loop.stalled ? 'text-ink-amber-7' : 'text-ink-gray-6'">
+					<p v-if="loopLine" class="flex items-start gap-2 text-sm" :class="pr.loop.stalled ? 'text-ink-amber-7' : 'text-ink-gray-6'">
 						<span class="mt-0.5 size-3.5 flex-none" :class="pr.loop.stalled ? 'lucide-triangle-alert' : 'lucide-refresh-cw'" aria-hidden="true" />
 						<span class="line-clamp-2 min-w-0 break-words" :title="pr.loop.note">{{ loopLine }}</span>
 					</p>
-					<p v-if="pr.review" class="mt-1 flex items-start gap-1.5 text-sm text-ink-gray-6">
+					<p v-if="pr.review" class="flex items-start gap-2 text-sm text-ink-gray-6">
 						<span class="lucide-shield-check mt-0.5 size-3.5 flex-none" aria-hidden="true" />
 						<span class="min-w-0 break-words">
 							{{ pr.review.by }}:
@@ -35,6 +38,7 @@
 							<span v-if="pr.review.at" class="text-ink-gray-5"> · {{ ago(pr.review.at) }}</span>
 						</span>
 					</p>
+					</div>
 				</div>
 				<Button v-if="pr.branch" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
 				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
