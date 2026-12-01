@@ -54,7 +54,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 COLUMNS = ["Backlog", "Building", "Review", "Feedback", "Fixing", "Testing", "Done", "Blocked"]
 STATES = ["planning", "running", "paused", "done", "failed"]
@@ -186,6 +186,115 @@ def open_comments(card):
 	return [c for c in card.get("comments", []) if c.get("open")]
 
 
+def chat_steps(file):
+	"""A checklist for a chat message, from a JSON file: [{"text", "url", "expect"}, ...]."""
+	try:
+		rows = json.load(open(file))
+	except (OSError, ValueError) as e:
+		raise LookupError(f"--steps: can't read {file}: {e}")
+	if not isinstance(rows, list) or not rows or len(rows) > 50 or not all(isinstance(r, dict) and str(r.get("text") or "").strip() for r in rows):
+		raise LookupError('--steps: a JSON list of 1 to 50 steps, each {"text": ..., "url": ..., "expect": ...}')
+	steps = []
+	for n, r in enumerate(rows, 1):
+		url = str(r.get("url") or "").strip()
+		if url and not re.match(r"https?://", url):  # the board renders it as a link
+			raise LookupError(f"--steps: step {n}'s url must start with http:// or https://")
+		steps.append({"n": n, "text": str(r["text"]).strip()[:1000], "url": url, "expect": str(r.get("expect") or "").strip()[:1000], "done": False, "note": ""})
+	return steps
+
+
+def tick_step(chat, cid, n, done):
+	"""The user ticked (or unticked) step n of the checklist in message cid."""
+	msg = next((m for m in chat if m.get("cid") == cid and m.get("steps")), None)
+	step = next((s for s in (msg or {}).get("steps", []) if s["n"] == n), None)
+	if step is None:
+		raise LookupError("no such step")
+	step["done"] = bool(done)
+	return msg
+
+
+def steps_done(chat):
+	"""Checklists the user finished that the watcher hasn't reported yet: it fires once for each, like `dispatched`."""
+	return [m for m in chat if m.get("steps") and not m.get("steps_dispatched") and all(s.get("done") for s in m["steps"])]
+
+
+def steps_state(chat, finished=()):
+	"""What a chat event says about checklists: the ones just finished, else the newest one while it is unfinished."""
+	lists = [m for m in chat if m.get("steps")]
+	rows = list(finished) or [m for m in lists[-1:] if not m.get("steps_dispatched")]
+	return [{"cid": m["cid"], "all_done": all(s.get("done") for s in m["steps"]), "steps": [{k: s[k] for k in ("n", "text", "done")} for s in m["steps"]]} for m in rows]
+
+
+def recent_chat(chat, keep=40):
+	"""What the board's poll carries of a chat: its last `keep` messages, plus older ones still open."""
+	cut = len(chat) - keep
+	return [m for i, m in enumerate(chat) if i >= cut or m.get("open")]
+
+
+def earlier_chat(chat, before, limit=100):
+	"""Up to `limit` messages just before message `before`, for the chat's "Show earlier messages"."""
+	at = next((i for i, m in enumerate(chat) if m.get("cid") == before), len(chat))
+	return chat[max(0, at - limit) : at]
+
+
+def pr_repo(root, pr):
+	"""The checkout a PR's branch lives in: <bench>/apps/<app> as the preview finds it, else the project itself.
+	A worktree under <bench>/.wt shares that clone's branches, so the diff is the same from here."""
+	project = project_of(root)
+	app = os.path.basename(pr.get("repo") or "") or (re.search(r"github\.com/[^/]+/([^/]+)/pull", pr.get("url") or "") or [None, os.path.basename(project)])[1]
+	bench = project
+	while bench != "/":
+		if os.path.exists(os.path.join(bench, "apps", app, ".git")):
+			return os.path.join(bench, "apps", app)
+		bench = os.path.dirname(bench)
+	return project
+
+
+CHANGED = {}  # (repo, branch, base) -> {"checked", "sha", "files"}
+
+
+def changed_files(repo, branch, base, stacked=False, every=15):
+	"""Files the branch changes against its base, or None when git can't say. The board polls every 2 seconds, so git
+	runs at most once in `every` seconds and the diff only when the branch has moved; a failure keeps the last answer."""
+	c = CHANGED.setdefault((repo, branch, base), {"checked": 0, "sha": "", "files": None})
+	if time.time() - c["checked"] < every:
+		return c["files"]
+	c["checked"] = time.time()
+	git = lambda *args: subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=3)
+	try:
+		sha = git("rev-parse", "-q", "--verify", f"refs/heads/{branch}").stdout.strip()
+		if sha and sha != c["sha"]:
+			# the remote's base is the fresh one; a stacked PR's base is the branch below it, freshest here
+			refs = [f"upstream/{base}", f"origin/{base}", base]
+			for ref in reversed(refs) if stacked else refs:
+				r = git("diff", "--name-only", "-z", f"{ref}...{sha}")
+				if r.returncode == 0:
+					c.update(sha=sha, files=sorted(f for f in r.stdout.split("\0") if f))
+					break
+	except (OSError, subprocess.TimeoutExpired):
+		pass
+	return c["files"]
+
+
+def pr_files(root, pr):
+	"""Planned against actual files of a PR with a branch, for the board; None when there is nothing to compare."""
+	if not pr.get("branch"):
+		return None
+	# a merged branch no longer differs from its base, so a finished PR keeps the last answer
+	key = (pr_repo(root, pr), pr["branch"], pr.get("base") or "develop")
+	actual = CHANGED.get(key, {}).get("files") if pr.get("state") in FINAL_PR_STATES else changed_files(*key, stacked=bool(pr.get("on")))
+	if actual is None:
+		return None
+	planned = pr.get("planned_files") or []
+	return {"planned": planned, "actual": actual, "unplanned": [f for f in actual if f not in planned] if planned else [], "missing": [f for f in planned if f not in actual]}
+
+
+def pr_view(root, pr):
+	"""A PR as the board's poll sends it: the recent chat only, and its planned and actual files."""
+	chat, files = pr.get("chat", []), pr_files(root, pr)
+	return {**pr, **({"chat": recent_chat(chat), "chat_total": len(chat)} if chat else {}), **({"files": files} if files else {})}
+
+
 # ---- hub -------------------------------------------------------------------------------------------------
 
 
@@ -256,7 +365,7 @@ def summary(row):
 			default=None,
 		),
 		"thumb": f"/f/{row['fid']}/{max(shots, key=lambda s: s['at'])['file']}" if shots else None,
-		"prs": data.get("prs", []),
+		"prs": [{k: v for k, v in p.items() if k != "chat"} for p in data.get("prs", [])],
 		"threads": threads(cards)[:8],
 		"ready": data.get("ready"),
 		"questions": sum("a" not in q for q in data.get("interview", [])),
@@ -912,7 +1021,16 @@ class Handler(BaseHTTPRequestHandler):
 					for c in data["cards"]:
 						c["working"] = [w | pace(root, w) for w in c.get("working", [])]
 					working = any(c.get("open") and c.get("dispatched") for p in data.get("prs", []) for c in p.get("chat", []))
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data), "pages": pages, "project": project_of(root), "live": live(root, data), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data)) if working else None, "now": session_step(root)})
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data), "pages": pages, "project": project_of(root), "live": live(root, data), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data)) if working else None, "now": session_step(root), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
+			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/pr-chat", path)
+			if m:
+				q = parse_qs(urlparse(self.path).query)
+				with board(board_for(m.group(1)), write=False) as data:
+					pr = next((p for p in data.get("prs", []) if p["key"] == q.get("key", [""])[0]), None)
+				if not pr:
+					return self.reply(404, {"error": "no such PR"})
+				limit = q.get("limit", ["100"])[0]
+				return self.reply(200, {"messages": earlier_chat(pr.get("chat", []), q.get("before", [""])[0], min(int(limit), 500) if limit.isdigit() else 100)})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/stats", path)
 			if m:
 				return self.reply(200, stats(board_for(m.group(1))))
@@ -950,7 +1068,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"fid": new_feature(feature, str(body.get("bench", "")), [str(a) for a in (body.get("apps") or ([body["app"]] if body.get("app") else [])) if a])})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(comment|move|ready|pr-ready|pr-chat|pr-stop|answer|plan|resume|discuss|nudge|permit)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -996,6 +1114,8 @@ class Handler(BaseHTTPRequestHandler):
 						return self.reply(400, {"error": "write a message" if pr else "no such PR"})
 					chat = pr.setdefault("chat", [])
 					row = {"cid": f"m{len(chat) + 1}", "by": "user", "text": text[:5000], "at": now(), "open": True}
+					if body.get("mode") == "discuss":  # talk, don't build: the watcher passes it on
+						row["mode"] = "discuss"
 					if images:
 						row["images"] = save_images(root, f"shots/pr-{re.sub(r'[^A-Za-z0-9_-]', '-', pr['key'])}/chat-{row['cid']}", images)
 					chat.append(row)
@@ -1005,6 +1125,11 @@ class Handler(BaseHTTPRequestHandler):
 						data["chat_session"] = start_session(root, data, f"/ritvik-factory The user wrote in a PR's chat on the board at {root}. Start its watcher in the background (board.py watch --board {root}) and answer what it reports, as the skill's PR chat section says.")
 					touch(data)
 					return self.reply(200, {"message": row})
+				if m.group(2) == "pr-step":  # a tick on a checklist; the watcher tells the session once all are done
+					pr = next((p for p in data.get("prs", []) if p["key"] == body.get("key")), None)
+					msg = tick_step((pr or {}).get("chat", []), body.get("cid"), body.get("n"), body.get("done"))
+					touch(data)
+					return self.reply(200, {"message": msg})
 				if m.group(2) == "pr-stop":
 					pr = next((p for p in data.get("prs", []) if p["key"] == body.get("key")), None)
 					working = [m for m in (pr or {}).get("chat", []) if m.get("open")]
@@ -1246,7 +1371,7 @@ def main(argv=None):
 		"ask": ["board", "text", "context", "option", "recommend", "card", "plan", "conflict", "timeout", "no_wait", "default_after"],
 		"plan": ["board", "file"],
 		"discuss": ["board", "qid", "text", "option", "recommend", "context"],
-		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "pass", "say", "ready"],
+		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "pass", "say", "ready", "steps", "files"],
 		"push": ["board", "key", "force"],
 		"run": ["fid", "key", "cid", "n"],
 	}
@@ -1384,6 +1509,7 @@ def run(a):
 			raise LookupError(f"unknown PR state {a.state!r}; use one of {', '.join(PR_STATES)}")
 		if a.pass_ and a.pass_ not in PASSES:
 			raise LookupError(f"unknown pass {a.pass_!r}; use one of {', '.join(PASSES)}")
+		steps = chat_steps(a.steps) if a.steps else None
 		with board(a.board) as data:
 			prs = data.setdefault("prs", [])
 			pr = next((p for p in prs if p["key"] == a.key), None)
@@ -1411,12 +1537,14 @@ def run(a):
 				fields["cards"] = [find(data, c.strip())["id"] for c in a.cards.split(",") if c.strip()]
 			if a.number is not None:
 				fields["number"] = int(a.number)
-			if a.say or a.ready:  # --say answers the messages the watcher handed over; newer ones stay open for the next pass
+			if a.files is not None:  # what the plan expects this PR to change; the board shows what else did
+				fields["planned_files"] = sorted({f.strip() for f in a.files.split(",") if f.strip()})
+			if a.say or a.ready or steps:  # --say answers the messages the watcher handed over; newer ones stay open for the next pass
 				chat = pr.setdefault("chat", [])
 				for m in chat:
-					if a.say and m.get("dispatched"):  # --ready leaves them open: the chat keeps its spinner while tests run
+					if (a.say or steps) and m.get("dispatched"):  # --ready leaves them open: the chat keeps its spinner while tests run
 						m.pop("open", None)
-				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say or a.ready, "at": now()})
+				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say or a.ready or "", "at": now(), **({"steps": steps} if steps else {})})
 			pr.update({k: v for k, v in fields.items() if v is not None}, at=now())
 			if pr["state"] != "draft":
 				pr.pop("undraft", None)
@@ -1622,7 +1750,7 @@ def run(a):
 						waiting = any(not m.get("dispatched") for c in data["cards"] for m in open_comments(c))
 						ready = bool(data.get("ready")) and not data["ready"].get("dispatched")
 						undraft = any(p.get("undraft") and not p["undraft"].get("dispatched") for p in data.get("prs", []))
-						chat = any(m.get("open") and not m.get("dispatched") for p in data.get("prs", []) for m in p.get("chat", []))
+						chat = any(m.get("open") and not m.get("dispatched") for p in data.get("prs", []) for m in p.get("chat", [])) or any(steps_done(p.get("chat", [])) for p in data.get("prs", []))
 						blocked = any(unasked_block(data, c) for c in data["cards"])
 					if not (waiting or ready or undraft or chat or blocked):
 						continue
@@ -1639,8 +1767,11 @@ def run(a):
 							ms = [m for m in p.get("chat", []) if m.get("open") and not m.get("dispatched")]
 							for m in ms:
 								m["dispatched"] = True  # once, like card comments
-							if ms:
-								found.append({"fid": fid or data.get("fid"), "board": os.path.abspath(path), "project": project_of(path), "feature": data.get("feature"), "pr_chat": {k: p.get(k) for k in ("key", "title", "number", "url", "branch", "base", "state", "cards")}, "messages": [{"cid": m["cid"], "text": m["text"], **({"images": [os.path.join(os.path.abspath(path), i) for i in m["images"]]} if m.get("images") else {})} for m in ms]})
+							ticked = steps_done(p.get("chat", []))
+							for m in ticked:
+								m["steps_dispatched"] = True  # a finished checklist fires once too, with no message
+							if ms or ticked:
+								found.append({"fid": fid or data.get("fid"), "board": os.path.abspath(path), "project": project_of(path), "feature": data.get("feature"), "pr_chat": {k: p.get(k) for k in ("key", "title", "number", "url", "branch", "base", "state", "cards")}, "messages": [{"cid": m["cid"], "text": m["text"], **({"mode": m["mode"]} if m.get("mode") else {}), **({"images": [os.path.join(os.path.abspath(path), i) for i in m["images"]]} if m.get("images") else {})} for m in ms], **({"checklists": steps_state(p["chat"], ticked)} if steps_state(p.get("chat", []), ticked) else {})})
 						for c in data["cards"]:
 							tag = unasked_block(data, c)
 							if tag:
