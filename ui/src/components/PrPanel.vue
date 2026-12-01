@@ -29,8 +29,8 @@
 				<!-- under the title and buttons, full width: a long title no longer squeezes the status lines -->
 				<div class="min-w-0 basis-full">
 					<div class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
-						<Badge v-if="!topic" :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
-						<span v-else>A side conversation with its own session</span>
+						<Badge v-if="!master" :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
+						<span v-else>The master session: it answers, decides and passes work to the PRs</span>
 						<span v-if="pr.branch" class="truncate font-mono text-xs">{{ pr.branch }} → {{ pr.base || "base" }}</span>
 					</div>
 					<!-- one quiet list: why it needs the user, the loop, the review. The badge above carries the colour -->
@@ -58,7 +58,7 @@
 			</header>
 			<PrFiles v-if="pr.files" :files="pr.files" class="panel-content flex-none px-5 pb-1" />
 
-			<Tabs v-if="!topic" v-model="tab" class="panel-content flex-none px-5">
+			<Tabs v-if="!master" v-model="tab" class="panel-content flex-none px-5">
 				<TabList>
 					<TabTrigger value="activity" label="Activity" icon-left="lucide-activity" />
 					<TabTrigger value="chat" label="Chat" icon-left="lucide-message-square" />
@@ -133,6 +133,7 @@
 									</div>
 								</div>
 								<span class="flex items-center gap-1.5 text-xs text-ink-gray-4" :title="m.at">
+									<Badge v-if="m.via" label="From the master" size="sm" />
 									<Badge v-if="m.mode === 'discuss'" label="Discuss only" size="sm" />
 									{{ working && m.open && !m.dispatched ? "Queued · " : "" }}{{ ago(m.at) }}
 								</span>
@@ -146,6 +147,7 @@
 									</div>
 									<div v-if="m.text" class="prose prose-v3 mt-1 max-w-none break-words text-base text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
 									<ChatSteps v-if="m.steps?.length" class="mt-2" :steps="m.steps" @tick="(n, done) => tick(m, n, done)" @stuck="stuck" />
+									<Button v-if="m.to" class="mt-2" label="Open that chat" icon-right="lucide-arrow-right" variant="subtle" size="sm" @click="emit('open-pr', m.to)" />
 									<div v-if="m.options?.length && m === pr.chat.at(-1)" class="mt-3 flex flex-wrap gap-2">
 										<Button v-for="o in m.options" :key="o" :label="o" variant="subtle" :loading="sending" @click="send(o)" />
 									</div>
@@ -185,8 +187,8 @@
 						</li>
 					</ol>
 					<div v-else class="flex flex-col items-start gap-3 pt-2">
-						<p class="text-base text-ink-gray-6">{{ topic ? "Ask or discuss anything about this feature. The factory replies here and changes code only when you ask." : "Ask about this PR, or tell the factory what to change on it. It replies here." }}</p>
-						<div v-if="!topic" class="flex flex-wrap gap-2">
+						<p class="text-base text-ink-gray-6">{{ master ? "Ask or decide anything about this feature. The master answers, or passes the work to the right PR." : "Ask about this PR, or tell the factory what to change on it. It replies here." }}</p>
+						<div v-if="!master" class="flex flex-wrap gap-2">
 							<Button v-for="q in SUGGESTIONS" :key="q" :label="q" size="sm" variant="outline" @click="suggest(q)" />
 						</div>
 					</div>
@@ -231,7 +233,7 @@
 						v-model="text"
 						variant="ghost"
 						:rows="1"
-						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : topic ? 'Write in this topic' : 'Message the factory about this PR'"
+						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? 'Message the master' : 'Message the factory about this PR'"
 						aria-label="Message about this PR"
 						@keydown.enter="onEnter"
 						@paste="paste"
@@ -272,12 +274,12 @@ const props = defineProps({
 	idle: { type: Boolean, default: false }, // the session is up but nothing waits on the board: Nudge wakes it
 	compacting: { type: Boolean, default: false }, // the session is compacting its context, quiet for a minute or two
 	permit: { type: Boolean, default: false }, // the session waits on a permission prompt, answered at the top of the board
-	topic: { type: Boolean, default: false }, // `pr` is a topic: a chat with its own session and no PR, so no Activity tab
+	master: { type: Boolean, default: false }, // `pr` is a master: a chat with its own session and no PR, so no Activity tab
 });
-const emit = defineEmits(["close", "open-card", "changed"]);
+const emit = defineEmits(["close", "open-card", "open-pr", "changed"]);
 // the session that answers this chat: the PR's own when it has one (pr.session, from session_state in board.py), else the board's
 const sess = computed(() => props.pr.session || { step: props.step, idle: props.idle, compacting: props.compacting, permit: props.permit });
-const kind = props.topic ? "topic" : "pr"; // the routes are pr-chat and topic-chat, pr-stop and topic-stop
+const kind = props.master ? "master" : "pr"; // the routes are pr-chat and master-chat, pr-stop and master-stop
 const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"), () => (props.pr.session ? { [kind]: props.pr.key } : {}));
 
 const panel = ref(null);
@@ -305,7 +307,7 @@ const loopLine = computed(() => {
 });
 
 // Activity or Chat, and wide or not, as the user last left them
-const tab = props.topic ? ref("chat") : useLocalStorage("factory-pr-tab", "activity");
+const tab = props.master ? ref("chat") : useLocalStorage("factory-pr-tab", "activity");
 const wide = useLocalStorage("factory-pr-wide", false);
 const scroller = ref(null);
 // more than about a screen above the bottom shows the scroll-down button
@@ -315,7 +317,7 @@ const atBottom = ref(true);
 // Each `! command` block in a factory reply (something the session can't run itself) gets a button under the reply:
 // the Mac opens a terminal on the VM with the command typed (board.py run), and the result comes back to this chat.
 const runLinks = (m) =>
-	props.topic ? [] : [...md(m.text).matchAll(/<pre>([\s\S]*?)<\/pre>/g)]
+	props.master ? [] : [...md(m.text).matchAll(/<pre>([\s\S]*?)<\/pre>/g)]
 		.filter(([, inner]) => inner.replace(/<[^>]+>/g, "").startsWith("! "))
 		.map((_, n) => `factory-vm://run?${new URLSearchParams({ fid: props.fid, key: props.pr.key, cid: m.cid, n })}`);
 const openRun = (href) => (window.location.href = href);
@@ -376,7 +378,7 @@ watch(tab, () => {
 // The PR's chat: the board's watcher hands each message to the factory session, which replies with `board.py pr --say`
 // an unsent message stays per board and PR, so leaving the chat never loses it
 const drafts = useLocalStorage("factory-pr-drafts", {});
-const draftKey = computed(() => `${props.fid}/${props.topic ? "topic-" : ""}${props.pr.key}`);
+const draftKey = computed(() => `${props.fid}/${props.master ? "master-" : ""}${props.pr.key}`);
 const text = computed({
 	get: () => drafts.value[draftKey.value] ?? "",
 	set: (value) => {

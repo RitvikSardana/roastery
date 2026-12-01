@@ -10,7 +10,7 @@ keep the board, run the tests related to the feature (CI runs the full suites on
 
 Opened by the board for a PR chat (the prompt says "The user wrote in a PR's chat on the board at <dir>"): that is not a new feature. Skip scoping; set `$B` to that dir, start its watcher in the background and answer what it reports, as **PR chat** in §2 says, then keep the watcher running.
 
-Opened as the session of one pull request or one topic (the prompt says "You are the session for one pull request" or "for one topic"): that is not a new feature either. Skip scoping and do only what **A PR chat with its own session** or **Topics** in §2 says.
+Opened as the session of one pull request (the prompt says "You are the session for one pull request"): that is not a new feature either. Skip scoping and do only what **A PR chat with its own session** in §2 says.
 
 Files in this skill:
 - `scripts/board.py` is the Kanban CLI and server (stdlib only).
@@ -102,8 +102,8 @@ Files in this skill:
      `--context` to change the question; `--option`s replace the list), then run the same `cli ask` again. Never end
      your turn while a question is open: `cli ask` is the only way the board reaches you, and an answer that comes
      while nothing waits sits unread under a spinner. An answer
-     arrives with its thread: read both. A question with a thread never defaults. A PR chat message that comes in
-     while you wait arrives the same way (`{"pr_chat": [...]}`): answer it as in **PR chat**, then ask again.
+     arrives with its thread: read both. A question with a thread never defaults. A message in the board's chat that comes in
+     while you wait arrives the same way (`{"master_chat": [...]}`): answer it as in **Master chat**, then ask again.
    - The board's `apps` (picked in the New dialog, also in the start command; an older board has one `app`) are the
      apps the feature lives in; ask which only when none is set. Answer from the code whatever the code can answer, and ask about the Frappe
      side too: which DocTypes, desk or portal or a frappe-ui page, roles and permissions, what has to keep working, and which site versions or editions it applies to when the code
@@ -340,19 +340,22 @@ watcher and `cli ask` then never report that chat: leave it alone. When you are 
 - Tell the rest of the feature what it must know (a decision, a changed API, a new PR, a push that changes what
   another PR builds on) in one line: `cli pr --board $B --key <key> --tell "…"`. The board's session hears it.
 - When you are the board's session, your watcher reports these as `"pr_update"` (the PR's key and the lines). You
-  keep track of the whole feature: pass on what another PR needs to its chat (`cli pr --key <other> --say "…"`),
-  move or comment the cards it touches, and save a decision as a note. Nothing to do: restart the watcher.
+  keep track of the whole feature: pass on what another PR needs to its session (`cli chat --board $B --pr <other>
+  --order "…"`), move or comment the cards it touches, and save a decision as a note. Nothing to do: restart the watcher.
 
-**Topics.** A topic is a side conversation on the board that is not about one PR ("Meta app setup", "Token expiry
-design"). The user opens one from the board's Topics menu; each has a session of its own, and the board's watcher never
-reports it. When you are that session:
-- Run `board.py watch --board $B --topic <key>` in the background. It reports `topic_chat` with its `messages`.
-  Reply with `cli topic --board $B --key <key> --say "…"` (it closes the messages you were handed), written like a PR
-  chat reply, and restart the watcher.
-- Discuss first: answer, compare options, read the code. Change code only when the user asks for it in this topic,
-  and then by the own-session rules above (a worktree, never another PR's branch or a card).
-- A decision goes on the board in one line: on the PR it changes (`cli pr --board $B --key <k> --text "…"`), and in
-  the topic as a reply that starts with `**Decision:**`, and save it with `cli note --board $B --kind decision --text "…" --ref <topic key>`.
+**Master chat.** The board's session is the master: the board has one Chat button, and what the user writes there
+reaches your watcher (or `cli ask`) as `"master_chat"` with its `messages`. The user does not pick a PR; you do.
+- About the feature as a whole (what is left, how it works, a comparison): answer it yourself with
+  `cli chat --board $B --say "…"`, written like a PR chat reply. A choice gets `--option` buttons.
+- Work or a question that belongs to one PR: pass it on with `cli chat --board $B --pr <key> --order "<what to do,
+  with everything that session needs to know>"`. It starts that PR's session when none runs, and the user sees
+  where it went. That session answers in its own chat; do not repeat its answer.
+- It touches several PRs: decide first (ask the user when the choice is theirs), save the decision with
+  `cli note --board $B --kind decision --text "…"`, then one `--order` per PR.
+- You never change a PR's branch yourself once its session exists: you answer, decide and pass on. Cards, the plan
+  and a Workflow stay yours.
+- Close every message with a `--say` (one line is enough after an `--order`: where it went and what happens next),
+  then restart the watcher. A `discuss` message is passed on as a question, never as an order to change code.
 
 **Linked PRs.** Every PR that belongs to a feature goes on its board, whichever repo it is in and whoever opened it:
 an upstream fix in another app, a follow-up split out of a PR, one the user opened by hand. Record it with `cli pr`
