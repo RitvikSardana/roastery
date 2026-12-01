@@ -11,10 +11,33 @@
 			:class="wide ? 'sm:w-[min(1000px,90vw)]' : 'sm:w-[520px]'"
 			@keydown.esc="emit('close')"
 		>
-			<header class="panel-content flex flex-none items-start gap-3 px-5 pb-4 pt-4">
+			<header class="panel-content flex flex-none flex-wrap items-start gap-x-3 gap-y-2 px-5 pb-4 pt-4">
 				<div class="min-w-0 flex-1">
 					<h2 class="text-lg font-semibold leading-snug text-ink-gray-9">{{ prLabel(pr) }}</h2>
-					<div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
+				</div>
+				<Button v-if="pr.branch" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
+				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
+				<Button
+					v-if="!pr.session"
+					icon="lucide-split"
+					variant="ghost"
+					label="Give this chat its own session"
+					tooltip="Give this chat its own session. Messages here stop waiting behind the rest of the board."
+					:loading="owning"
+					@click="own"
+				/>
+				<Button
+					class="max-sm:hidden"
+					:icon="wide ? 'lucide-minimize-2' : 'lucide-maximize-2'"
+					variant="ghost"
+					:label="wide ? 'Collapse' : 'Expand'"
+					:tooltip="wide ? 'Collapse' : 'Expand'"
+					@click="wide = !wide"
+				/>
+				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
+				<!-- under the title and buttons, full width: a long title no longer squeezes the status lines -->
+				<div class="min-w-0 basis-full">
+					<div class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
 						<Badge v-if="!topic" :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
 						<span v-else>A side conversation with its own session</span>
 						<span v-if="pr.branch" class="truncate font-mono text-xs">{{ pr.branch }} → {{ pr.base || "base" }}</span>
@@ -41,26 +64,6 @@
 					</p>
 					</div>
 				</div>
-				<Button v-if="pr.branch" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
-				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
-				<Button
-					v-if="!pr.session"
-					icon="lucide-split"
-					variant="ghost"
-					label="Give this chat its own session"
-					tooltip="Give this chat its own session. Messages here stop waiting behind the rest of the board."
-					:loading="owning"
-					@click="own"
-				/>
-				<Button
-					class="max-sm:hidden"
-					:icon="wide ? 'lucide-minimize-2' : 'lucide-maximize-2'"
-					variant="ghost"
-					:label="wide ? 'Collapse' : 'Expand'"
-					:tooltip="wide ? 'Collapse' : 'Expand'"
-					@click="wide = !wide"
-				/>
-				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
 			</header>
 			<PrFiles v-if="pr.files" :files="pr.files" class="panel-content flex-none px-5 pb-1" />
 
@@ -73,7 +76,7 @@
 
 			<div ref="scroller" class="panel-content min-h-0 flex-1 overflow-y-auto px-5 py-4" @scroll.passive="onScroll" @load.capture="follow">
 				<template v-if="tab === 'activity'">
-					<div v-if="live && !pr.loop?.stalled" class="mb-4 flex items-center gap-2 rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-blue-8">
+					<div v-if="live && !loopLine" class="mb-4 flex items-center gap-2 rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-blue-8">
 						<span class="factory-pulse size-2 flex-none rounded-full bg-surface-blue-6" aria-hidden="true" />
 						<span>{{ liveText }}</span>
 					</div>
