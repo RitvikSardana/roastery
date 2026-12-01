@@ -10,7 +10,7 @@ keep the board, run the tests related to the feature (CI runs the full suites on
 
 Opened by the board for a PR chat (the prompt says "The user wrote in a PR's chat on the board at <dir>"): that is not a new feature. Skip scoping; set `$B` to that dir, start its watcher in the background and answer what it reports, as **PR chat** in §2 says, then keep the watcher running.
 
-Opened as the session of one pull request (the prompt says "You are the session for one pull request"): that is not a new feature either. Skip scoping and do only what **A PR chat with its own session** in §2 says.
+Opened as the session of one pull request or one topic (the prompt says "You are the session for one pull request" or "for one topic"): that is not a new feature either. Skip scoping and do only what **A PR chat with its own session** or **Topics** in §2 says.
 
 Files in this skill:
 - `scripts/board.py` is the Kanban CLI and server (stdlib only).
@@ -297,6 +297,17 @@ watcher and `cli ask` then never report that chat: leave it alone. When you are 
   only under the lock (**Serialized migrations**).
 - Tell the rest of the feature what it must know (a decision, a changed API, a new PR) in one line:
   `cli pr --board $B --key <key> --text "…"`.
+
+**Topics.** A topic is a side conversation on the board that is not about one PR ("Meta app setup", "Token expiry
+design"). The user opens one from the board's Topics menu; each has a session of its own, and the board's watcher never
+reports it. When you are that session:
+- Run `board.py watch --board $B --topic <key>` in the background. It reports `topic_chat` with its `messages`.
+  Reply with `cli topic --board $B --key <key> --say "…"` (it closes the messages you were handed), written like a PR
+  chat reply, and restart the watcher.
+- Discuss first: answer, compare options, read the code. Change code only when the user asks for it in this topic,
+  and then by the own-session rules above (a worktree, never another PR's branch or a card).
+- A decision goes on the board in one line: on the PR it changes (`cli pr --board $B --key <k> --text "…"`), and in
+  the topic as a reply that starts with `**Decision:**`.
 
 **Linked PRs.** Every PR that belongs to a feature goes on its board, whichever repo it is in and whoever opened it:
 an upstream fix in another app, a follow-up split out of a PR, one the user opened by hand. Record it with `cli pr`

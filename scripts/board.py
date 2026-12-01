@@ -11,6 +11,7 @@ Orchestrator:
   board.py serve    [--port 8766]                       # every board on this machine (scans ~ on start; FACTORY_SCAN=dir to narrow)
   board.py watch    (--board B | --all) [--interval 3]   # blocks until the user comments or marks a feature ready; prints JSON
   board.py watch    --board B --pr KEY                    # the session of one PR's chat: only that chat's messages (and its "mark ready")
+  board.py watch    --board B --topic KEY                 # the session of one topic: only that topic's messages
   board.py ask      --board B [--text Q --context MD --option A --option B --recommend "B, because..." --card ID] [--plan] [--conflict] [--no-wait] [--default-after SECS]
                     # asks on the board page (--card: in that card's thread), blocks until answered; no --text: waits for every
                     # open question, then prints the interview. --no-wait posts and returns; --default-after takes the recommendation
@@ -24,6 +25,8 @@ Orchestrator:
                     # --pass needs-you --text "what the user must do" stays on the board through later "waiting" passes;
                     # any other pass, or --state, clears it
   board.py pr       --board B --key pr1 --say "Done: retitled it"   # replies in that PR's chat, answering the user's open messages
+  board.py topic    --board B --key K --say "..."         # replies in that topic's chat (a side conversation with its own session);
+					# --title "Token expiry design" makes the topic when it isn't there
   board.py hub      [--forget B] [--scan ~]              # list every feature on this machine; --scan registers old <repo>/.factory/* boards
 Agents (each agent: `start` when it begins, exactly ONE `tag` when it ends):
   board.py start    --board B --id bell --agent build:bell
@@ -651,9 +654,25 @@ def mark_watching(root, pane, session, who=None):
 
 
 def chat_of(data, who):
-	"""The PR that "pr-<key>" names, or None."""
+	"""The PR that "pr-<key>" names or the topic that "topic-<key>" names, or None."""
 	kind, _, key = (who or "").partition("-")
-	return next((x for x in data.get({"pr": "prs"}.get(kind, ""), []) if x["key"] == key), None)
+	return next((x for x in data.get({"pr": "prs", "topic": "topics"}.get(kind, ""), []) if x["key"] == key), None)
+
+
+def new_topic(data, title, key=None):
+	"""A side conversation on the board that is not about one PR. It always has a session of its own."""
+	topics = data.setdefault("topics", [])
+	base = key = slug(key or title)
+	n = 2
+	while any(t["key"] == key for t in topics):
+		key, n = f"{base}-{n}", n + 1
+	topics.append({"key": key, "title": title, "chat": [], "at": now()})
+	return topics[-1]
+
+
+def session_of(data, kind, chat):
+	"""Which session answers this chat, as `who`: its own (every topic has one, a PR may), or None for the board's."""
+	return f"{kind}-{chat['key']}" if kind == "topic" or own_session(data, chat) else None
 
 
 def own_session(data, pr):
@@ -670,8 +689,9 @@ def chats_for(data, who=None):
 
 
 def who_of(body):
-	"""The chat with its own session that a request names ({"pr": key}), as mark and pane_of take it. None: the board's."""
-	return f"pr-{body['pr']}" if body.get("pr") else None
+	"""The chat with its own session that a request names ({"pr": key} or {"topic": key}), as mark and pane_of take
+	it. None: the board's."""
+	return f"pr-{body['pr']}" if body.get("pr") else f"topic-{body['topic']}" if body.get("topic") else None
 
 
 def watch_cmd(root, who=None):
@@ -718,6 +738,15 @@ def saved_session(root, who=None):
 
 def session_prompt(root, data, who=None):
 	"""What a fresh session is started with: for a chat with its own session, or when a stopped one can't be resumed."""
+	if who and who.startswith("topic-"):
+		topic = chat_of(data, who)
+		return (
+			f"/ritvik-factory You are the session for one topic, {topic['key']} ({topic['title']}), on the board at {root}: a side conversation about the feature {data.get('feature', '')}. "
+			f"This is not a new feature and not a build. Run `{watch_cmd(root, who)}` in the background and answer what it reports with "
+			f"`board.py topic --board {root} --key {topic['key']} --say '<reply>'`, as the skill's Topics paragraph says. "
+			f"Earlier messages of this topic are in {root}/board.json (topics, {topic['key']}, chat): read the last few first. "
+			"Discuss first: answer and talk it through, and change code only when the user asks for it in this topic. Record what is decided on the board, as that paragraph says."
+		)
 	if who:
 		pr = chat_of(data, who)
 		return (
@@ -1096,6 +1125,8 @@ class Handler(BaseHTTPRequestHandler):
 					for p in data.get("prs", []):
 						if own_session(data, p):
 							p["session"] = session_state(root, data, f"pr-{p['key']}")
+					for t in data.get("topics", []):
+						t["session"] = session_state(root, data, f"topic-{t['key']}")
 					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data)) if working else None, "now": session_step(root)})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/stats", path)
 			if m:
@@ -1134,7 +1165,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"fid": new_feature(feature, str(body.get("bench", "")), [str(a) for a in (body.get("apps") or ([body["app"]] if body.get("app") else [])) if a])})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(comment|move|ready|pr-ready|pr-chat|pr-stop|pr-own|answer|plan|resume|discuss|nudge|permit|revive)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(comment|move|ready|pr-ready|pr-chat|pr-stop|pr-own|answer|plan|resume|discuss|nudge|permit|revive|topic|topic-chat|topic-stop)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -1172,19 +1203,27 @@ class Handler(BaseHTTPRequestHandler):
 					pr.setdefault("log", []).append({"at": pr["undraft"]["at"], "state": "draft", "event": "marked-ready"})
 					touch(data)
 					return self.reply(200, {"pr": pr})
-				if m.group(2) == "pr-chat":
-					pr = next((p for p in data.get("prs", []) if p["key"] == body.get("key")), None)
+				if m.group(2) == "topic":
+					title = " ".join(str(body.get("title", "")).split())
+					if not title or len(title) > 80:
+						return self.reply(400, {"error": "give the topic a title, up to 80 characters"})
+					topic = new_topic(data, title)
+					touch(data)
+					return self.reply(200, {"topic": topic})
+				kind = m.group(2).split("-")[0]  # a topic's chat works as a PR's does
+				if m.group(2) in ("pr-chat", "topic-chat"):
+					pr = chat_of(data, f"{kind}-{body.get('key')}")
 					text = str(body.get("text", "")).strip()
 					images = decode_images(body.get("images"))
 					if not pr or not (text or images):
-						return self.reply(400, {"error": "write a message" if pr else "no such PR"})
+						return self.reply(400, {"error": "write a message" if pr else f"no such {'PR' if kind == 'pr' else 'topic'}"})
 					chat = pr.setdefault("chat", [])
 					row = {"cid": f"m{len(chat) + 1}", "by": "user", "text": text[:5000], "at": now(), "open": True}
 					if images:
-						row["images"] = save_images(root, f"shots/pr-{re.sub(r'[^A-Za-z0-9_-]', '-', pr['key'])}/chat-{row['cid']}", images)
+						row["images"] = save_images(root, f"shots/{kind}-{re.sub(r'[^A-Za-z0-9_-]', '-', pr['key'])}/chat-{row['cid']}", images)
 					chat.append(row)
 					# its own session answers it: start that one (or carry it on) when none is live
-					who = f"pr-{pr['key']}" if own_session(data, pr) else None
+					who = session_of(data, kind, pr)
 					if who and not live(root, data, who):
 						revive(root, data, who)
 					# nobody is watching this board (an older feature, its session closed): open one to answer
@@ -1193,12 +1232,12 @@ class Handler(BaseHTTPRequestHandler):
 						data["chat_session"] = start_session(root, data, f"/ritvik-factory The user wrote in a PR's chat on the board at {root}. Start its watcher in the background (board.py watch --board {root}) and answer what it reports, as the skill's PR chat section says.")
 					touch(data)
 					return self.reply(200, {"message": row})
-				if m.group(2) == "pr-stop":
-					pr = next((p for p in data.get("prs", []) if p["key"] == body.get("key")), None)
+				if m.group(2) in ("pr-stop", "topic-stop"):
+					pr = chat_of(data, f"{kind}-{body.get('key')}")
 					working = [m for m in (pr or {}).get("chat", []) if m.get("open")]
 					if not working:
 						return self.reply(409, {"error": "the factory isn't working on anything in this chat"})
-					err = stop_session(root, f"The user pressed Stop in the board's chat of PR {pr['key']}. Stop what you were doing for it and don't start the rest. Don't commit or push half-done work: leave it uncommitted and say so. Then say in that chat what you stopped and where the branch is (board.py pr --board {root} --key {pr['key']} --say ...), and start the watcher again.", f"pr-{pr['key']}" if own_session(data, pr) else None)
+					err = stop_session(root, f"The user pressed Stop in the board's chat of {'PR' if kind == 'pr' else 'topic'} {pr['key']}. Stop what you were doing for it and don't start the rest. Don't commit or push half-done work: leave it uncommitted and say so. Then say in that chat what you stopped and where the branch is (board.py {kind} --board {root} --key {pr['key']} --say ...), and start the watcher again.", session_of(data, kind, pr))
 					if err:
 						return self.reply(409, {"error": err})
 					for m in working:
@@ -1444,7 +1483,8 @@ def main(argv=None):
 		"reply": ["board", "id", "agent", "by", "to", "text", "resolve"],
 		"show": ["board"],
 		"serve": ["port", "board"],
-		"watch": ["board", "all", "interval", "pr"],
+		"watch": ["board", "all", "interval", "pr", "topic"],
+		"topic": ["board", "key", "title", "say"],
 		"hub": ["forget", "scan"],
 		"link": ["board", "label", "url"],
 		"ask": ["board", "text", "context", "option", "recommend", "card", "plan", "conflict", "timeout", "no_wait", "default_after"],
@@ -1467,7 +1507,7 @@ def main(argv=None):
 				s.add_argument(flag, type=int, default={"port": 8766, "interval": 3, "timeout": 540, "default_after": None}[f])
 			else:
 				# reply takes --by for --agent and comment --agent for --by: agents mix the two up
-				need = (f in required and not (name == "shot" and f == "file") and not (name in ("watch", "serve") and f == "board") and not (name == "card" and f == "title") and not (name == "reply" and f == "agent") and name not in ("pr", "ask", "comment")) or (name == "comment" and f in ("board", "id", "text")) or (name == "pr" and f in ("board", "key")) or (name == "move" and f == "column")
+				need = (f in required and not (name == "shot" and f == "file") and not (name in ("watch", "serve") and f == "board") and not (name == "card" and f == "title") and not (name == "reply" and f == "agent") and name not in ("pr", "ask", "comment", "topic")) or (name == "comment" and f in ("board", "id", "text")) or (name in ("pr", "topic") and f in ("board", "key")) or (name == "move" and f == "column")
 				s.add_argument(flag, required=need, dest="pass_" if f == "pass" else None)
 	a = p.parse_args(argv)
 	try:
@@ -1634,6 +1674,20 @@ def run(a):
 				else:
 					log.append(step)
 					del log[:-60]
+			touch(data)
+	elif a.cmd == "topic":  # the reply of a topic's session in its chat; --title makes the topic first
+		with board(a.board) as data:
+			topic = chat_of(data, f"topic-{slug(a.key)}")
+			if topic is None:
+				if not a.title:
+					raise LookupError(f"no topic {a.key!r}; topics: {', '.join(t['key'] for t in data.get('topics', [])) or 'none'}. --title makes it")
+				topic = new_topic(data, a.title, a.key)
+			if a.say:  # answers the messages the watcher handed over, as `pr --say` does
+				chat = topic.setdefault("chat", [])
+				for m in chat:
+					if m.get("dispatched"):
+						m.pop("open", None)
+				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say, "at": now()})
 			touch(data)
 	elif a.cmd == "run":
 		# The board's "Run in VM terminal" button (the Mac opens a terminal here with this): the nth `! command` of a
@@ -1809,13 +1863,13 @@ def run(a):
 		if not a.all and not a.board:
 			raise LookupError("pass --board or --all")
 		# the session of one chat hears only that chat; the board's hears everything else
-		who = f"pr-{a.pr}" if a.pr else None
+		who = f"pr-{a.pr}" if a.pr else f"topic-{a.topic}" if a.topic else None
 		if who:
-			if a.all or not a.board:
-				raise LookupError("--pr goes with --board")
+			if a.all or not a.board or (a.pr and a.topic):
+				raise LookupError("--pr or --topic goes with --board, one at a time")
 			with board(a.board, write=False) as data:
 				if not chat_of(data, who):
-					raise LookupError(f"no PR {a.pr!r} on this board")
+					raise LookupError(f"no {'PR' if a.pr else 'topic'} {a.pr or a.topic!r} on this board")
 		code = os.path.getmtime(__file__)
 		pane, session = my_pane(), my_session()
 		while True:
@@ -1864,6 +1918,9 @@ def run(a):
 								found.append({"fid": fid or data.get("fid"), "board": os.path.abspath(path), "feature": data.get("feature"), "id": c["id"], "title": c["title"], "column": c["column"], "comments": [{"cid": m["cid"], "text": m["text"], **({"mode": m["mode"]} if m.get("mode") else {}), **({"images": [os.path.join(os.path.abspath(path), i) for i in m["images"]]} if m.get("images") else {}), **({"pin": m["pin"]} if m.get("pin") else {})} for m in ms]})
 				except (LookupError, ValueError, OSError):
 					continue  # a board that was deleted or is mid-write; check it next time
+			for e in found if a.topic else []:  # a topic's chat is collected like a PR's: name it, and say how to reply
+				e["topic_chat"] = {k: v for k, v in e.pop("pr_chat").items() if k in ("key", "title")}
+				e["reply"] = f"board.py topic --board {e['board']} --key {a.topic} --say '<reply>'"
 			if found:
 				print(json.dumps(found, indent=1))
 				return

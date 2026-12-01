@@ -53,8 +53,18 @@
 					<span class="truncate">Now: {{ data.now.text }}</span>
 				</span>
 				<span v-else-if="data.status" class="min-w-0 flex-1 truncate text-sm text-ink-gray-5" :title="data.status">{{ data.status }}</span>
-				<div v-if="prs.length || prLinks.length || data.ready" class="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto" aria-label="Pull requests">
-					<span v-if="!prs.length && !prLinks.length" class="text-sm text-ink-gray-5">Ready: the factory is splitting this into PRs</span>
+				<div class="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto" aria-label="Topics and pull requests">
+					<span v-if="data.ready && !prs.length && !prLinks.length" class="text-sm text-ink-gray-5">Ready: the factory is splitting this into PRs</span>
+					<!-- side conversations that are not about one PR, each with its own session -->
+					<Dropdown :options="topicOptions" align="end">
+						<Button variant="subtle" size="sm" icon-left="lucide-messages-square" icon-right="lucide-chevron-down">
+							<span class="flex items-center gap-1.5">
+								{{ topics.length ? `${topics.length} topic${topics.length > 1 ? "s" : ""}` : "Topics" }}
+								<LoadingIndicator v-if="topics.some(prWorking)" class="size-3" aria-label="The factory is working on your message" />
+								<span v-else-if="topics.some(topicUnread)" class="size-1.5 rounded-full bg-surface-blue-6" aria-label="The factory replied" />
+							</span>
+						</Button>
+					</Dropdown>
 					<Dropdown v-if="prs.length || prLinks.length" :options="prOptions" align="end">
 						<Button variant="subtle" size="sm" icon-left="lucide-git-pull-request" icon-right="lucide-chevron-down">
 							<span class="flex items-center gap-1.5">
@@ -226,12 +236,31 @@
 		<Transition name="panel" :duration="{ enter: 560, leave: 340 }">
 			<CardPanel v-if="selected" :card="selected" :asks="openAsk.filter((q) => q.card === selected.id)" :fid="fid" :columns="columns" :run="{ state: data.state, status: data.status }" @close="closeCard" @changed="poll.reload" />
 			<PrPanel v-else-if="selectedPr" :pr="selectedPr" :all-cards="data.cards" :fid="fid" :step="data.step" :idle="data.idle" :compacting="data.compacting" :permit="!!data.permit" @close="closeCard" @open-card="openCard" @changed="poll.reload" />
+			<PrPanel v-else-if="selectedTopic" topic :pr="selectedTopic" :all-cards="data.cards" :fid="fid" @close="closeCard" @changed="poll.reload" />
 			<QuestionThread v-else-if="selectedThread" :question="selectedThread" :fid="fid" :live="data.live" :idle="data.idle" :compacting="data.compacting" @close="closeCard" @changed="poll.reload" />
 		</Transition>
 	</Teleport>
 	<StatsDialog v-model:open="statsOpen" :fid="fid" :cards="data?.cards || []" />
 	<Dialog v-model:open="planOpen" size="3xl" title="Plan" :description="data?.final_plan ? 'The plan the cards come from' : 'Your plan, as you shared it'">
 		<PlanDocs :final-plan="data?.final_plan" :plan="data?.plan" />
+	</Dialog>
+	<Dialog
+		v-model:open="topicOpen"
+		title="New topic"
+		:actions="[{ label: 'Create topic', variant: 'solid', loading: topicCreating, onClick: createTopic }]"
+	>
+		<form class="flex flex-col gap-3" @submit.prevent="createTopic">
+			<TextInput
+				v-model="topicTitle"
+				label="Title"
+				placeholder="e.g. Token expiry design"
+				description="A side conversation that is not about one PR. It gets its own session, so it never waits behind the board."
+				maxlength="80"
+				required
+				autofocus
+			/>
+			<ErrorMessage :message="topicError" />
+		</form>
 	</Dialog>
 	<ReadyDialog v-if="data" v-model:open="readyOpen" :fid="fid" :prs="prs" :cards="data.cards" :own-app="ownApp" @done="poll.reload" />
 </template>
@@ -254,6 +283,7 @@ import {
 	Progress,
 	ScrollArea,
 	Skeleton,
+	TextInput,
 	Tooltip,
 	toast,
 } from "frappe-ui";
@@ -338,12 +368,50 @@ const prOptions = computed(() => {
 const prWorking = (p) => !!p.chat?.some((m) => m.open);
 const prSeen = useLocalStorage("factory-pr-seen", {});
 if (prSeen.value[props.fid] === undefined) prSeen.value = { ...prSeen.value, [props.fid]: new Date().toISOString() };
-const prUnread = (p) => {
+const prUnread = (p, id = p.key) => {
 	const last = p.chat?.at(-1);
 	if (!last || last.by !== "factory") return false;
-	const seen = [prSeen.value[props.fid], prSeen.value[`${props.fid}/${p.key}`]].filter(Boolean).sort().at(-1);
+	const seen = [prSeen.value[props.fid], prSeen.value[`${props.fid}/${id}`]].filter(Boolean).sort().at(-1);
 	return !seen || new Date(last.at) > new Date(seen);
 };
+// Topics: chats that are not about one PR. Each row carries the same working and unread marks as a PR's
+const topics = computed(() => data.value?.topics || []);
+const topicUnread = (t) => prUnread(t, `topic-${t.key}`);
+const topicOptions = computed(() => [
+	...topics.value.map((t) => ({
+		label: t.title,
+		icon: "lucide-message-square",
+		onClick: () => openTopic(t.key),
+		slots: {
+			label: () =>
+				h("span", { class: "flex min-w-0 items-center gap-2" }, [
+					h("span", { class: "max-w-[calc(100vw-9rem)] truncate sm:max-w-md" }, t.title),
+					prWorking(t)
+						? h(LoadingIndicator, { class: "size-3 flex-none", title: "Working on your message" })
+						: topicUnread(t) && h("span", { class: "size-1.5 flex-none rounded-full bg-surface-blue-6", title: "The factory replied" }),
+				]),
+		},
+	})),
+	{ label: "New topic", icon: "lucide-plus", onClick: () => ((topicTitle.value = ""), (topicError.value = ""), (topicOpen.value = true)) },
+]);
+const topicOpen = ref(false);
+const topicTitle = ref("");
+const topicError = ref("");
+const topicCreating = ref(false);
+async function createTopic() {
+	if (!topicTitle.value.trim()) return (topicError.value = "Give the topic a title.");
+	topicCreating.value = true;
+	topicError.value = "";
+	try {
+		const { topic } = await post(props.fid, "topic", { title: topicTitle.value });
+		topicOpen.value = false;
+		await poll.reload();
+		openTopic(topic.key);
+	} catch (e) {
+		topicError.value = e.message;
+	}
+	topicCreating.value = false;
+}
 // how far up its stack a PR sits: 0 for one on the base branch
 const stackDepth = (p, n = 0) => {
 	const below = p.on && n < 10 && prs.value.find((x) => x.key === p.on);
@@ -432,6 +500,7 @@ async function permit(allow) {
 const sessions = computed(() => [
 	{ name: "The factory's session on this board", asks: "The factory", body: {}, permit: data.value.permit, stopped: data.value.stopped },
 	...prs.value.filter((p) => p.session).map((p) => ({ name: `The session of ${prLabel(p)}`, asks: `The session of ${prLabel(p)}`, body: { pr: p.key }, ...p.session })),
+	...topics.value.map((t) => ({ name: `The session of the topic ${t.title}`, asks: `The session of the topic ${t.title}`, body: { topic: t.key }, ...t.session })),
 ]);
 const permitOn = computed(() => sessions.value.find((s) => s.permit));
 const stoppedOn = computed(() => sessions.value.find((s) => s.stopped));
@@ -486,9 +555,11 @@ const openCard = (id) => router.replace({ query: { card: id } });
 const closeCard = () => router.replace({ query: {} });
 const selectedPr = computed(() => prs.value.find((p) => p.key === route.query.pr));
 const openPr = (key) => router.replace({ query: { pr: key } });
+const selectedTopic = computed(() => topics.value.find((t) => t.key === route.query.topic));
+const openTopic = (key) => router.replace({ query: { topic: key } });
 // an open chat reads every reply as it lands
 watch(
-	() => selectedPr.value && [selectedPr.value.key, selectedPr.value.chat?.at(-1)?.at],
+	() => (selectedPr.value ? [selectedPr.value.key, selectedPr.value.chat?.at(-1)?.at] : selectedTopic.value && [`topic-${selectedTopic.value.key}`, selectedTopic.value.chat?.at(-1)?.at]),
 	(v) => v && (prSeen.value = { ...prSeen.value, [`${props.fid}/${v[0]}`]: new Date(Math.max(Date.now(), new Date(v[1] || 0))).toISOString() }), // the VM clock can run ahead
 	{ immediate: true },
 );

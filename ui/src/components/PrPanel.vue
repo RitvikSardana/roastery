@@ -15,7 +15,8 @@
 				<div class="min-w-0 flex-1">
 					<h2 class="text-lg font-semibold leading-snug text-ink-gray-9">{{ prLabel(pr) }}</h2>
 					<div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
-						<Badge :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
+						<Badge v-if="!topic" :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
+						<span v-else>A side conversation with its own session</span>
 						<span v-if="pr.branch" class="truncate font-mono text-xs">{{ pr.branch }} → {{ pr.base || "base" }}</span>
 					</div>
 					<p v-if="pr.state === 'needs-you' && pr.needs" class="mt-2 rounded bg-surface-amber-2 px-3 py-2 text-sm text-ink-amber-7" role="alert">
@@ -44,7 +45,7 @@
 				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
 			</header>
 
-			<Tabs v-model="tab" class="panel-content flex-none px-5">
+			<Tabs v-if="!topic" v-model="tab" class="panel-content flex-none px-5">
 				<TabList>
 					<TabTrigger value="activity" label="Activity" icon-left="lucide-activity" />
 					<TabTrigger value="chat" label="Chat" icon-left="lucide-message-square" />
@@ -164,8 +165,8 @@
 						</li>
 					</ol>
 					<div v-else class="flex flex-col items-start gap-3 pt-2">
-						<p class="text-base text-ink-gray-6">Ask about this PR, or tell the factory what to change on it. It replies here.</p>
-						<div class="flex flex-wrap gap-2">
+						<p class="text-base text-ink-gray-6">{{ topic ? "Ask or discuss anything about this feature. The factory replies here and changes code only when you ask." : "Ask about this PR, or tell the factory what to change on it. It replies here." }}</p>
+						<div v-if="!topic" class="flex flex-wrap gap-2">
 							<Button v-for="q in SUGGESTIONS" :key="q" :label="q" size="sm" variant="outline" @click="suggest(q)" />
 						</div>
 					</div>
@@ -210,7 +211,7 @@
 						v-model="text"
 						variant="ghost"
 						:rows="1"
-						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : 'Message the factory about this PR'"
+						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : topic ? 'Write in this topic' : 'Message the factory about this PR'"
 						aria-label="Message about this PR"
 						@keydown.enter="onEnter"
 						@paste="paste"
@@ -247,11 +248,13 @@ const props = defineProps({
 	idle: { type: Boolean, default: false }, // the session is up but nothing waits on the board: Nudge wakes it
 	compacting: { type: Boolean, default: false }, // the session is compacting its context, quiet for a minute or two
 	permit: { type: Boolean, default: false }, // the session waits on a permission prompt, answered at the top of the board
+	topic: { type: Boolean, default: false }, // `pr` is a topic: a chat with its own session and no PR, so no Activity tab
 });
 const emit = defineEmits(["close", "open-card", "changed"]);
 // the session that answers this chat: the PR's own when it has one (pr.session, from session_state in board.py), else the board's
 const sess = computed(() => props.pr.session || { step: props.step, idle: props.idle, compacting: props.compacting, permit: props.permit });
-const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"), () => (props.pr.session ? { pr: props.pr.key } : {}));
+const kind = props.topic ? "topic" : "pr"; // the routes are pr-chat and topic-chat, pr-stop and topic-stop
+const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"), () => (props.pr.session ? { [kind]: props.pr.key } : {}));
 
 const panel = ref(null);
 const steps = computed(() => prSteps(props.pr));
@@ -265,7 +268,7 @@ const liveText = computed(() => {
 });
 
 // Activity or Chat, and wide or not, as the user last left them
-const tab = useLocalStorage("factory-pr-tab", "activity");
+const tab = props.topic ? ref("chat") : useLocalStorage("factory-pr-tab", "activity");
 const wide = useLocalStorage("factory-pr-wide", false);
 const scroller = ref(null);
 // more than about a screen above the bottom shows the scroll-down button
@@ -275,7 +278,7 @@ const atBottom = ref(true);
 // Each `! command` block in a factory reply (something the session can't run itself) gets a button under the reply:
 // the Mac opens a terminal on the VM with the command typed (board.py run), and the result comes back to this chat.
 const runLinks = (m) =>
-	[...md(m.text).matchAll(/<pre>([\s\S]*?)<\/pre>/g)]
+	props.topic ? [] : [...md(m.text).matchAll(/<pre>([\s\S]*?)<\/pre>/g)]
 		.filter(([, inner]) => inner.replace(/<[^>]+>/g, "").startsWith("! "))
 		.map((_, n) => `factory-vm://run?${new URLSearchParams({ fid: props.fid, key: props.pr.key, cid: m.cid, n })}`);
 const openRun = (href) => (window.location.href = href);
@@ -318,7 +321,7 @@ watch(tab, () => {
 // The PR's chat: the board's watcher hands each message to the factory session, which replies with `board.py pr --say`
 // an unsent message stays per board and PR, so leaving the chat never loses it
 const drafts = useLocalStorage("factory-pr-drafts", {});
-const draftKey = computed(() => `${props.fid}/${props.pr.key}`);
+const draftKey = computed(() => `${props.fid}/${props.topic ? "topic-" : ""}${props.pr.key}`);
 const text = computed({
 	get: () => drafts.value[draftKey.value] ?? "",
 	set: (value) => {
@@ -395,12 +398,12 @@ const act = (busy, action, body, done) => async () => {
 	busy.value = false;
 };
 const own = act(owning, "pr-own", () => ({ key: props.pr.key }), "This chat has its own session from your next message");
-const revive = act(reviving, "revive", () => ({ pr: props.pr.key }));
+const revive = act(reviving, "revive", () => ({ [kind]: props.pr.key }));
 const stopping = ref(false);
 async function stop() {
 	stopping.value = true;
 	try {
-		await post(props.fid, "pr-stop", { key: props.pr.key });
+		await post(props.fid, `${kind}-stop`, { key: props.pr.key });
 		emit("changed");
 	} catch (e) {
 		toast.error(e.message);
@@ -415,7 +418,7 @@ async function send() {
 	atBottom.value = true; // what you send shows, wherever you were in the chat
 	toBottom(true);
 	try {
-		await post(props.fid, "pr-chat", { key: props.pr.key, text: text.value, images: images.value });
+		await post(props.fid, `${kind}-chat`, { key: props.pr.key, text: text.value, images: images.value });
 		text.value = "";
 		images.value = [];
 		emit("changed");

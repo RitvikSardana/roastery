@@ -366,6 +366,65 @@ def test_idle_tells_the_watchers_apart():
 		assert not board.session_idle(root) and board.session_idle(root, "pr-pr1")
 
 
+# ---- step 3: topics
+
+
+def test_topic_cli_and_watcher():
+	root = two_prs("topics")
+	try:
+		cli("topic", "--board", root, "--key", "token-expiry", "--say", "hello")
+		raise AssertionError("replied in a topic that isn't there")
+	except SystemExit:
+		pass
+	cli("topic", "--board", root, "--key", "token-expiry", "--title", "Token expiry design")
+	say(root, "token-expiry", "How long should a token live?", "topics")
+	say(root, "pr2", "for the board's session")
+	# the topic's own watcher: its messages only, named as a topic, with how to reply
+	found = json.loads(cli("watch", "--board", root, "--topic", "token-expiry"))
+	assert len(found) == 1 and found[0]["topic_chat"] == {"key": "token-expiry", "title": "Token expiry design"} and "pr_chat" not in found[0], found
+	assert found[0]["messages"][0]["text"] == "How long should a token live?" and f"topic --board {root} --key token-expiry --say" in found[0]["reply"]
+	assert os.path.exists(os.path.join(root, ".watcher-topic-token-expiry"))
+	# the board's watcher never hears a topic
+	say(root, "token-expiry", "And refresh tokens?", "topics")
+	found = json.loads(cli("watch", "--board", root))
+	assert [e["pr_chat"]["key"] for e in found] == ["pr2"], found
+	assert "dispatched" not in chat(root, "token-expiry", "topics")[1]
+	# the reply closes what the watcher handed over; the newer message stays open for the next pass
+	cli("topic", "--board", root, "--key", "token-expiry", "--say", "**Decision:** one hour.")
+	msgs = chat(root, "token-expiry", "topics")
+	assert "open" not in msgs[0] and msgs[1].get("open") and msgs[2]["by"] == "factory", msgs
+	try:
+		cli("watch", "--board", root, "--topic", "nope")
+		raise AssertionError("watched a topic that isn't there")
+	except SystemExit:
+		pass
+
+
+def test_topic_routes():
+	root = two_prs("topicapi")
+	fid = fid_of(root)
+	with server() as base, tmux() as fake:
+		assert post(base, fid, "topic", {"title": "  "})[0] == 400
+		status, out = post(base, fid, "topic", {"title": "Meta app setup"})
+		assert status == 200 and out["topic"]["key"] == "meta-app-setup", out
+		assert post(base, fid, "topic", {"title": "Meta app setup"})[1]["topic"]["key"] == "meta-app-setup-2"
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["topics"][0]["session"] == {"live": False, "stopped": False}
+		assert post(base, fid, "topic-chat", {"key": "nope", "text": "x"})[0] == 400
+		assert post(base, fid, "topic-chat", {"key": "meta-app-setup", "text": "Which permissions does the app need?"})[0] == 200
+		text = open(os.path.join(root, "start-topic-meta-app-setup.sh")).read()
+		assert "You are the session for one topic, meta-app-setup (Meta app setup), on the board at" in text and f"board.py watch --board {root} --topic meta-app-setup" in text and "change code only when the user asks" in text, text
+		with board.board(root, write=False) as data:
+			assert data["topics"][0]["started"]["pane"] == "%99" and data["topics"][0]["chat"][0]["open"] and "chat_session" not in data
+		board.SESSION_STATES.clear()
+		payload = get(base, fid)
+		assert payload["topics"][0]["session"]["live"] is True and payload["stopped"] is False
+		assert post(base, fid, "topic-stop", {"key": "meta-app-setup"})[0] == 200
+		assert ["tmux", "send-keys", "-t", "%99", "Escape"] in fake.calls
+		assert chat(root, "meta-app-setup", "topics")[-1].get("stop")
+		assert post(base, fid, "revive", {"topic": "meta-app-setup"})[0] == 409  # it is live
+
+
 if __name__ == "__main__":
 	tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
 	for name, fn in tests:
