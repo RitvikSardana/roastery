@@ -13,7 +13,7 @@ Opened by the board for a PR chat (the prompt says "The user wrote in a PR's cha
 Files in this skill:
 - `scripts/board.py` is the Kanban CLI and server (stdlib only).
   - Commands: `init`, `card`, `status`, `start`, `tag`, `shot`, `move`, `comment`, `comments`, `reply`, `link`,
-    `show`, `hub`, `watch`, `ask`, `serve`.
+    `show`, `hub`, `watch`, `ask`, `serve`, `rule`, `note`, `components`.
   - Every board registers in one hub for the whole machine (`~/.ritvik-factory/hub.json`), so a single `serve`
     shows every feature of every project. On start, `serve` also scans `~` for `<repo>/.factory` boards made before
     the hub existed.
@@ -32,6 +32,8 @@ Files in this skill:
 1. Read the request and the code it touches. Find the project's stack, its test commands, its dev server and its docs
    (ARCHITECTURE, UI standard, FEATURES). If the feature copies another product, look at that product first; the
    `replica-recon` skill helps with that.
+   - **Open PRs.** Run `gh pr list --state open --search "<area keywords>"` in each repo, and tell the user about
+     open PRs on the same area before you plan new ones.
    - **Pre-commit.** If the app has a `.pre-commit-config.yaml`, make sure `pre-commit` is installed
      (`pre-commit --version`, else `brew install pre-commit`) and run `pre-commit install` in the app's repo before
      any agent commits, so every agent commit runs the hooks CI runs. Agents never commit with `--no-verify`.
@@ -82,6 +84,17 @@ Files in this skill:
      `blocked: bench, e2e has no WhatsApp UI`): short sentences, one
      fact each, active voice, plain words. Explain with one concrete case as numbered steps (at 10:00 ...,
      at 10:05 ...), then one line on what the option changes. Keep jargon out unless the user asks for it.
+   - **Answer shape** (questions, threads, PR chat, terminal). The first two lines answer the question. Then one
+     concrete example. Details only when asked. Fields to fill or options to compare go in a table. A place to go
+     is a direct URL. One subject per message: when a thread has drifted to a second subject, say so and offer to
+     split it.
+   - **Outside services** (Meta, Google, Stripe, any third-party console). Read the service's official docs before
+     you tell the user what to click, and link the page. Say which steps you could not confirm before the user does
+     them, not after they fail.
+   - **Steps that cannot be undone** carry the words "This cannot be undone". Never propose to remove, revoke or
+     delete something on a live account as a debugging step without that mark and what will break.
+   - **Commands for the user.** Before you give one, check that every path in it exists and that it works from the
+     directory you name.
    - **Threads.** The user can ask about a question instead of answering. `cli ask` then prints `{"discuss": [...]}`
      with the thread. Reply with `cli discuss --board $B --qid q4 --text "..."` (add `--option`s, `--recommend` or
      `--context` to change the question; `--option`s replace the list), then run the same `cli ask` again. Never end
@@ -91,7 +104,8 @@ Files in this skill:
      while you wait arrives the same way (`{"pr_chat": [...]}`): answer it as in **PR chat**, then ask again.
    - The board's `apps` (picked in the New dialog, also in the start command; an older board has one `app`) are the
      apps the feature lives in; ask which only when none is set. Answer from the code whatever the code can answer, and ask about the Frappe
-     side too: which DocTypes, desk or portal or a frappe-ui page, roles and permissions, what has to keep working.
+     side too: which DocTypes, desk or portal or a frappe-ui page, roles and permissions, what has to keep working, and which site versions or editions it applies to when the code
+     has such a split.
    - The glossary and ADRs go in the app the feature belongs to (`apps/<app>/CONTEXT.md`, `apps/<app>/docs/adr/`).
    - Stop when every branch is settled or the user says to go, then state your remaining assumptions in one line.
    - **End the grill with the plan question:** `cli ask --board $B --plan --text "That's all my questions.
@@ -108,7 +122,8 @@ Files in this skill:
      ```
      Recommend the plan (it's newer) unless the code says otherwise. Ask what the plan leaves open like any question.
    - **The final plan.** Write `$B/final-plan.md`, the plan the cards come from, each point marked (your answer),
-     (your plan), (your pick) or (assumption), and show it with `cli plan --board $B --file $B/final-plan.md`. Make
+     (your plan), (your pick) or (assumption). It lists every new DocType (why it is needed, what it stores) and, per
+     PR, the files it expects to change. Show it with `cli plan --board $B --file $B/final-plan.md`. Make
      the cards and PRs (step 3), then hold the build for the user's go: `cli ask --board $B --text "Cards are ready.
      Start the build?" --context "<n> cards in <m> PRs, from the final plan. Write what to change instead, if
      anything." --option "Start the build"`, waiting without `--default-after` (rerun on "no answer yet"). Any
@@ -190,6 +205,20 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
   (its `url`; at most 250 `files` per publish, so send the rest as further publishes to the same `url`). It shows
   the open PR's screens, not a merged one's. Say in the reply that the matrix is updated.
 - **Terminal view.** `board.py show --board $B` prints the board in the terminal.
+
+### The user's rules and decisions
+
+The session compacts often and loses what the user said in chat, so both live on the board:
+- **Read them** at session start and again after every compaction: `cli rule --list --scope <the feature's apps,
+  comma-separated>` and `cli note --board $B --list`. Follow the rules in your own work too (plans, answers, PR
+  titles and descriptions). Never ask again what a note already decides.
+- **Save a rule** when the user says "add a rule", "always…", "never…" or "this is a repeated mistake", or corrects
+  the same thing twice: `cli rule --add "<their words, made general>" [--scope <app>]`. Confirm in one line that it
+  is saved on the Rules page (`/rules` on the hub), where the user can edit or remove it.
+- **Save a decision** when the user decides something in a thread or chat ("okay do it", "A is fine", "go with
+  option 2"): `cli note --board $B --kind decision --text "…" [--ref <pr key, qid or card id>]`. "Keep this in
+  mind", "remember it for later" and "not now" are `--kind parked`. The board's Decisions button shows both lists;
+  `cli note --board $B --remove <id>` when one is done or no longer holds.
 
 ### Comment loop (keep it running for the whole session)
 
@@ -287,7 +316,7 @@ an upstream fix in another app, a follow-up split out of a PR, one the user open
 (`--title` ending in the repo when it isn't the feature's, `--url`, `--number`, `--branch`, `--base`, and `--text` naming
 the PR it came from) the moment it exists. The hub checks GitHub every 2 minutes and marks a PR `merged` or `closed` by
 itself; you keep the rest current (`looping` only while a PR loop runs on it). Before answering in a PR chat, check `gh pr list --author @me --state all` in each repo the feature
-touched for a PR the board doesn't list yet.
+touched for a PR the board doesn't list yet, and read `cli note --board $B --list`.
 
 The same watcher also fires when the user clicks **Create PRs** (see below). Its JSON then has `"ready": true`
 and the feature's `prs`, with no card comments.
@@ -376,6 +405,7 @@ click is the go-ahead for those PRs: run `gh pr ready <n> --repo <upstream>`, th
 ## 3. Rules you put into the workflow's `rules` arg
 
 These came from real failures. Include every one that applies to the project:
+- **The user's rules.** Every line of `cli rule --list --scope <apps>`, word for word.
 - **Plain words on the board.** Tags, comments and replies are in ASD-STE100: short sentences, one fact each, plain
   words. A `blocked:` tag says what is missing and where (`blocked: the e2e site has no WhatsApp pages`), and its
   comment says why and what would unblock it, as numbered steps. Tag `blocked:` only what you can't get past and
@@ -405,7 +435,11 @@ These came from real failures. Include every one that applies to the project:
   the agent deletes it afterwards, because the disk fills up. Put `--trace off` in `tests.e2e` too.
 - **Wait out a down stack.** If the stack is down or the queues are overloaded, wait and retry; don't restart it.
 - **UI work** follows the project's UI standard. For Frappe apps that means frappe-ui 1.0 components and semantic
-  tokens, plus the shell primitives; settings go in a modal.
+  tokens, plus the shell primitives; settings go in a modal. **Reuse before writing**, in this order: a component
+  the app already has, a frappe-ui component, a new one. `<bench>/.factory/components/<app>.md` indexes the app's
+  own components (path, what it is for, props). `cli components --bench <bench> --app <app>` writes it before the
+  first build in an app and refreshes it after a build that adds a component (it keeps the "For" text). Name its
+  path in `context`: builders look there first, and the UI lens flags a new component that duplicates one in it.
 - **Skills every agent loads** (with the Skill tool, before touching code):
   - builders, fixers and the integrator: `frappe-dev`, plus `frappe-ui` on UI cards (the ponytail hook already runs
     in every agent);
