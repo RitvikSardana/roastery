@@ -25,6 +25,15 @@
 				<Button v-if="pr.branch" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
 				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
 				<Button
+					v-if="!pr.session"
+					icon="lucide-split"
+					variant="ghost"
+					label="Give this chat its own session"
+					tooltip="Give this chat its own session. Messages here stop waiting behind the rest of the board."
+					:loading="owning"
+					@click="own"
+				/>
+				<Button
 					class="max-sm:hidden"
 					:icon="wide ? 'lucide-minimize-2' : 'lucide-maximize-2'"
 					variant="ghost"
@@ -149,8 +158,9 @@
 						<li v-if="pending" class="flex items-center gap-3" role="status">
 							<span class="grid size-6 flex-none place-items-center rounded-full bg-surface-gray-2" aria-hidden="true"><LoadingIndicator class="size-3.5" /></span>
 							<span class="min-w-0 flex-1 text-base text-ink-gray-5">{{ status }}</span>
-							<Button v-if="working" label="Stop" icon-left="lucide-square" size="sm" variant="subtle" :loading="stopping" @click="stop" />
-							<Button v-else-if="idle" label="Nudge" icon-left="lucide-hand" size="sm" variant="subtle" :loading="nudging" @click="nudge" />
+							<Button v-if="sess.stopped" label="Resume session" size="sm" variant="solid" :loading="reviving" @click="revive" />
+							<Button v-else-if="working" label="Stop" icon-left="lucide-square" size="sm" variant="subtle" :loading="stopping" @click="stop" />
+							<Button v-else-if="sess.idle" label="Nudge" icon-left="lucide-hand" size="sm" variant="subtle" :loading="nudging" @click="nudge" />
 						</li>
 					</ol>
 					<div v-else class="flex flex-col items-start gap-3 pt-2">
@@ -239,7 +249,9 @@ const props = defineProps({
 	permit: { type: Boolean, default: false }, // the session waits on a permission prompt, answered at the top of the board
 });
 const emit = defineEmits(["close", "open-card", "changed"]);
-const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"));
+// the session that answers this chat: the PR's own when it has one (pr.session, from session_state in board.py), else the board's
+const sess = computed(() => props.pr.session || { step: props.step, idle: props.idle, compacting: props.compacting, permit: props.permit });
+const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"), () => (props.pr.session ? { pr: props.pr.key } : {}));
 
 const panel = ref(null);
 const steps = computed(() => prSteps(props.pr));
@@ -340,7 +352,7 @@ const working = computed(() => props.pr.chat?.some((m) => m.open && m.dispatched
 const queued = computed(() => props.pr.chat?.filter((m) => m.open && !m.dispatched).length || 0);
 // finished steps (all but the current one), repeats folded into ×n, each with how long it took
 const done = computed(() => {
-	const all = props.step?.steps || [];
+	const all = sess.value.step?.steps || [];
 	const out = [];
 	all.slice(0, -1).forEach((s, i) => {
 		const secs = Math.max(0, Math.round((new Date(all[i + 1].at) - new Date(s.at)) / 1000));
@@ -356,16 +368,34 @@ const done = computed(() => {
 const roasting = ["Beans in the drum…", "Roasting it…", "Medium roast in progress…", "Listening for first crack…"][Math.floor(Math.random() * 4)];
 const compactLine = compactingLine();
 const status = computed(() =>
-	working.value && props.permit
+	sess.value.stopped
+		? "The session of this chat has stopped."
+		: working.value && sess.value.permit
 		? "On hold: the factory needs your OK to run a command. Answer it at the top of the board."
-		: working.value && props.compacting
+		: working.value && sess.value.compacting
 		? `${compactLine} Back in a minute or two.`
 		: working.value
-		? `${props.step?.text ? `${props.step.text} · ${elapsed(props.step.at)}.` : roasting}${queued.value ? ` Your next order${queued.value > 1 ? "s are" : " is"} up after this batch.` : ""}`
-		: props.idle
+		? `${sess.value.step?.text ? `${sess.value.step.text} · ${elapsed(sess.value.step.at)}.` : roasting}${queued.value ? ` Your next order${queued.value > 1 ? "s are" : " is"} up after this batch.` : ""}`
+		: sess.value.idle
 			? "Order's in, but the roaster's idle: it stopped before reading this."
 			: "Order's in. Waiting for the roaster to pick it up…",
 );
+// own session: from the next message on, a session of its own answers this chat. Resume: that session died mid-message
+const owning = ref(false);
+const reviving = ref(false);
+const act = (busy, action, body, done) => async () => {
+	busy.value = true;
+	try {
+		await post(props.fid, action, body());
+		done && toast.success(done);
+		emit("changed");
+	} catch (e) {
+		toast.error(e.message);
+	}
+	busy.value = false;
+};
+const own = act(owning, "pr-own", () => ({ key: props.pr.key }), "This chat has its own session from your next message");
+const revive = act(reviving, "revive", () => ({ pr: props.pr.key }));
 const stopping = ref(false);
 async function stop() {
 	stopping.value = true;

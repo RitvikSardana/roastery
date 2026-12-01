@@ -70,12 +70,12 @@
 			<!-- A session that asks mid-run (`board.py ask`) waits on the answer, so the question sits above the board -->
 			<!-- a long question scrolls inside the strip, so the board below stays in reach -->
 			<!-- the session waits on a permission prompt in its terminal: everything stops until someone answers it -->
-			<div v-if="data.permit" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
+			<div v-if="permitOn" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
 				<div class="mx-auto flex max-w-2xl flex-col gap-3">
 					<div class="flex items-center gap-1.5 text-xs font-medium text-ink-amber-7">
-						<span class="lucide-shield-question size-3.5" aria-hidden="true" />The factory is waiting for your OK to run this
+						<span class="lucide-shield-question size-3.5" aria-hidden="true" />{{ permitOn.asks }} is waiting for your OK to run this
 					</div>
-					<pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-4 bg-surface-gray-2 p-3 font-mono text-sm text-ink-gray-8">{{ data.permit }}</pre>
+					<pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-4 bg-surface-gray-2 p-3 font-mono text-sm text-ink-gray-8">{{ permitOn.permit }}</pre>
 					<div class="flex gap-2">
 						<Button label="Allow once" variant="solid" :loading="permitting === true" @click="permit(true)" />
 						<Button label="Deny" variant="subtle" :loading="permitting === false" @click="permit(false)" />
@@ -87,7 +87,7 @@
 				<div class="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-3 rounded-4 bg-surface-gray-2 px-4 py-3">
 					<span class="lucide-power-off size-4 flex-none text-ink-gray-6" aria-hidden="true" />
 					<div class="min-w-48 flex-1">
-						<p class="text-base text-ink-gray-8">{{ stoppedOn.text }}</p>
+						<p class="text-base text-ink-gray-8">{{ stoppedOn.name }} has stopped.</p>
 						<p class="mt-0.5 text-sm text-ink-gray-6">Resume it to carry on with what waits here.</p>
 						<ErrorMessage :message="reviveError" class="mt-1" />
 					</div>
@@ -420,7 +420,7 @@ const permitting = ref(null);
 async function permit(allow) {
 	permitting.value = allow;
 	try {
-		await post(props.fid, "permit", { allow });
+		await post(props.fid, "permit", { allow, ...permitOn.value.body });
 		poll.reload();
 	} catch (e) {
 		toast.error(e.message);
@@ -428,7 +428,13 @@ async function permit(allow) {
 	permitting.value = null;
 }
 // a session that stopped with work waiting; the notice goes away once the resumed one is live
-const stoppedOn = computed(() => (data.value.stopped ? { text: "The factory's session on this board has stopped.", body: {} } : null));
+// every session here: the board's, then each chat that has its own. The strips at the top show one at a time
+const sessions = computed(() => [
+	{ name: "The factory's session on this board", asks: "The factory", body: {}, permit: data.value.permit, stopped: data.value.stopped },
+	...prs.value.filter((p) => p.session).map((p) => ({ name: `The session of ${prLabel(p)}`, asks: `The session of ${prLabel(p)}`, body: { pr: p.key }, ...p.session })),
+]);
+const permitOn = computed(() => sessions.value.find((s) => s.permit));
+const stoppedOn = computed(() => sessions.value.find((s) => s.stopped));
 const reviving = ref(false);
 const reviveError = ref("");
 async function revive() {

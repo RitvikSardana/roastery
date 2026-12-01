@@ -31,6 +31,7 @@ class Tmux:
 
 	def __init__(self, panes=(), since=0):
 		self.panes, self.since, self.calls = set(panes), since, []
+		self.pgrep = ""  # what `pgrep -af board.py` lists
 
 	def __call__(self, cmd, **kw):
 		self.calls.append(cmd)
@@ -43,6 +44,10 @@ class Tmux:
 		elif cmd[0] == "tmux" and "#{pane_id}" in cmd and "-t" in cmd:
 			pane = cmd[cmd.index("-t") + 1]
 			out = pane + "\n" if pane in self.panes else ""
+		elif cmd[0] == "tmux" and "#{pane_pid}" in cmd:
+			out = "4242\n"  # see claude_status
+		elif cmd[0] == "pgrep":
+			out = self.pgrep
 		return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
 
 
@@ -79,6 +84,36 @@ def save_session(root, who=None, sid=SID):
 	open(os.path.join(TMP, ".claude", "projects", "p", f"{sid}.jsonl"), "w").close()
 	with open(board.mark(root, who, "session"), "w") as f:
 		f.write(f"{sid}\n{TMP}")
+
+
+def claude_status(status):
+	"""The status file Claude Code keeps for the process in a pane (the fake tmux says every pane runs pid 4242)."""
+	os.makedirs(os.path.join(TMP, ".claude", "sessions"), exist_ok=True)
+	with open(os.path.join(TMP, ".claude", "sessions", "4242.json"), "w") as f:
+		json.dump({"status": status, "sessionId": SID}, f)
+
+
+def say(root, key, text, kind="prs"):
+	"""A message from the user in a chat, as the board's page posts it."""
+	with board.board(root) as data:
+		chat = next(x for x in data[kind] if x["key"] == key).setdefault("chat", [])
+		chat.append({"cid": f"m{len(chat) + 1}", "by": "user", "text": text, "at": board.now(), "open": True})
+
+
+def chat(root, key, kind="prs"):
+	with board.board(root, write=False) as data:
+		return next(x for x in data[kind] if x["key"] == key).get("chat", [])
+
+
+def two_prs(name):
+	"""A board with a card and two PRs: pr1's chat has its own session, pr2's is the board's."""
+	root = new_board(name)
+	cli("card", "--board", root, "--id", "a", "--title", "A")
+	cli("pr", "--board", root, "--key", "pr1", "--title", "One")
+	cli("pr", "--board", root, "--key", "pr2", "--title", "Two")
+	with board.board(root) as data:
+		data["prs"][0]["own_session"] = True
+	return root
 
 
 @contextlib.contextmanager
@@ -188,7 +223,7 @@ def test_revive_resumes_the_saved_session():
 		status, out = post(base, fid, "revive", {})
 		assert status == 200 and out["started"]["pane"] == "%99", out
 		script = open(os.path.join(root, "start.sh")).read()
-		assert script.startswith(f"#!/bin/zsh -il\ncd {TMP} && exec claude --resume {SID} 'This session was stopped"), script
+		assert script.startswith(f"#!/bin/zsh -il\ncd {TMP} && exec claude --resume {SID} 'This session had stopped"), script
 		assert f"board.py watch --board {root}" in script
 		assert any("new-session" in c for c in fake.calls)
 		payload = get(base, fid)
@@ -213,6 +248,122 @@ def test_revive_without_a_session_id_starts_fresh():
 	assert "--resume" not in script and "/ritvik-factory The session on the board at" in script and "RESUME.md" in script, script
 	with board.board(root, write=False) as data:
 		assert "dispatched" not in data["cards"][0]["comments"][0]  # the new session's watcher reports it again
+
+
+# ---- step 2: a PR chat with its own session
+
+
+def test_own_session():
+	assert not board.own_session({}, {"key": "a"})
+	assert board.own_session({}, {"key": "a", "own_session": True})
+	assert board.own_session({"pr_sessions": True}, {"key": "a"})  # every PR of a new feature
+	assert board.watch_cmd("/b") == "board.py watch --board /b" and board.watch_cmd("/b", "pr-x") == "board.py watch --board /b --pr x"
+
+
+def test_watchers_split_the_chats():
+	root = two_prs("split")
+	say(root, "pr1", "for the PR's own session")
+	say(root, "pr2", "for the board's session")
+	cli("comment", "--board", root, "--id", "a", "--text", "a card comment")
+	# the board's watcher: the comment and pr2's chat, never pr1's
+	found = json.loads(cli("watch", "--board", root))
+	assert [e["pr_chat"]["key"] for e in found if "pr_chat" in e] == ["pr2"], found
+	assert [e["id"] for e in found if "comments" in e] == ["a"], found
+	assert "dispatched" not in chat(root, "pr1")[0]
+	assert open(os.path.join(root, ".watcher")).read() is not None and not os.path.exists(os.path.join(root, ".watcher-pr-pr1"))
+	# pr1's own watcher: its chat only, and its own marker
+	say(root, "pr2", "another one for the board")
+	cli("comment", "--board", root, "--id", "a", "--text", "another comment")
+	found = json.loads(cli("watch", "--board", root, "--pr", "pr1"))
+	assert len(found) == 1 and found[0]["pr_chat"]["key"] == "pr1" and found[0]["messages"][0]["text"] == "for the PR's own session", found
+	assert os.path.exists(os.path.join(root, ".watcher-pr-pr1"))
+	assert chat(root, "pr1")[0]["dispatched"] and "dispatched" not in chat(root, "pr2")[1]
+	# its "mark ready" reaches it too
+	with board.board(root) as data:
+		data["prs"][0].update(state="draft", undraft={"at": board.now()})
+	found = json.loads(cli("watch", "--board", root, "--pr", "pr1"))
+	assert [p["key"] for p in found[0]["mark_ready"]] == ["pr1"], found
+	for bad in (["watch", "--all", "--pr", "pr1"], ["watch", "--board", root, "--pr", "nope"]):
+		try:
+			cli(*bad)
+			raise AssertionError(bad)
+		except SystemExit:
+			pass
+
+
+def test_ask_leaves_own_session_chats():
+	root = two_prs("ask")
+	say(root, "pr1", "not for the board's session")
+	try:
+		cli("ask", "--board", root, "--text", "Blue or green?", "--timeout", "0")
+		raise AssertionError("ask returned without an answer")
+	except SystemExit as e:
+		assert "no answer yet" in str(e)
+	assert "dispatched" not in chat(root, "pr1")[0]
+	say(root, "pr2", "for the board's session")
+	out = json.loads(cli("ask", "--board", root, "--text", "Blue or green?", "--timeout", "0"))
+	assert [e["pr"]["key"] for e in out["pr_chat"]] == ["pr2"], out
+
+
+def test_pr_chat_starts_and_resumes_its_own_session():
+	root = two_prs("prchat")
+	fid = fid_of(root)
+	script = os.path.join(root, "start-pr-pr1.sh")
+	with server() as base, tmux() as fake:
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": False} and "session" not in get(base, fid)["prs"][1]
+		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "Rebase it"})[0] == 200
+		text = open(script).read()
+		assert "exec claude '/ritvik-factory You are the session for one pull request, pr1 (One), on the board at" in text and f"board.py watch --board {root} --pr pr1" in text and "--resume" not in text, text
+		with board.board(root, write=False) as data:
+			assert data["prs"][0]["started"]["pane"] == "%99" and "chat_session" not in data and "started" not in data
+		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "And retitle it"})[0] == 200
+		assert sum("new-session" in c for c in fake.calls) == 1  # the second message waits for the same session
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["prs"][0]["session"]["live"] is True
+		# Nudge, Allow and Stop reach the PR's pane, not the board's (which has none here)
+		claude_status("idle")
+		assert post(base, fid, "nudge", {})[0] == 409
+		assert post(base, fid, "nudge", {"pr": "pr1"})[0] == 200
+		assert ["tmux", "send-keys", "-t", "%99", "Enter"] in fake.calls
+		with board.board(root) as data:
+			data["prs"][0]["chat"][0]["dispatched"] = True
+		assert post(base, fid, "pr-stop", {"key": "pr1"})[0] == 200
+		assert ["tmux", "send-keys", "-t", "%99", "Escape"] in fake.calls
+		# the pane dies (a reboot): the chat's session is stopped, and the next message carries the old conversation on
+		fake.panes.clear()
+		with board.board(root) as data:
+			data["prs"][0]["started"]["at"] = "2020-01-01T00:00:00+00:00"
+		say(root, "pr1", "still there?")
+		save_session(root, "pr-pr1")
+		board.SESSION_STATES.clear()
+		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": True}
+		assert get(base, fid)["stopped"] is False  # the board's own session never was
+		assert post(base, fid, "revive", {"pr": "pr1"})[0] == 200
+		text = open(script).read()
+		assert f"exec claude --resume {SID} 'This session had stopped" in text and "--pr pr1" in text, text
+		assert post(base, fid, "revive", {"pr": "pr1"})[0] == 409
+		assert post(base, fid, "revive", {"pr": "nope"})[0] == 400
+		# a PR without its own session keeps the board's way: one session for the board's chats
+		assert post(base, fid, "pr-chat", {"key": "pr2", "text": "Hello"})[0] == 200
+		with board.board(root, write=False) as data:
+			assert data["chat_session"]["pane"] == "%99" and "started" not in data["prs"][1]
+		# and the user can give it one
+		assert post(base, fid, "pr-own", {"key": "pr2"})[0] == 200
+		assert "session" in get(base, fid)["prs"][1]
+
+
+def test_idle_tells_the_watchers_apart():
+	root = two_prs("idle")
+	board.mark_watching(root, "%5", "")
+	board.mark_watching(root, "%6", "", "pr-pr1")
+	claude_status("idle")
+	with tmux(panes={"%5", "%6"}) as fake:
+		assert board.session_idle(root) and board.session_idle(root, "pr-pr1")
+		fake.pgrep = f"77 python3 /s/board.py watch --board {root} --pr pr1\n"
+		assert board.session_idle(root) and not board.session_idle(root, "pr-pr1")
+		fake.pgrep = f"77 python3 /s/board.py watch --board {root} --pr pr10\n78 python3 /s/board.py watch --board {root}\n"
+		assert not board.session_idle(root) and board.session_idle(root, "pr-pr1")
 
 
 if __name__ == "__main__":

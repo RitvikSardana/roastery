@@ -10,6 +10,8 @@ keep the board, run the tests related to the feature (CI runs the full suites on
 
 Opened by the board for a PR chat (the prompt says "The user wrote in a PR's chat on the board at <dir>"): that is not a new feature. Skip scoping; set `$B` to that dir, start its watcher in the background and answer what it reports, as **PR chat** in §2 says, then keep the watcher running.
 
+Opened as the session of one pull request (the prompt says "You are the session for one pull request"): that is not a new feature either. Skip scoping and do only what **A PR chat with its own session** in §2 says.
+
 Files in this skill:
 - `scripts/board.py` is the Kanban CLI and server (stdlib only).
   - Commands: `init`, `card`, `status`, `start`, `tag`, `shot`, `move`, `comment`, `comments`, `reply`, `link`,
@@ -281,6 +283,20 @@ UI also updates the UI matrix (**The UI matrix is never stale**, above) before t
 `cli pr --board $B --key <k> --say "<what you did, or the answer>"`, which closes the user's open messages (a second
 `--say` just adds a message), and restart the watcher. A board nobody has watched for half an hour opens a session for a new chat message by itself (`$B/start.sh`). The chat renders markdown, so write the reply to be scanned: lead with the answer, short
 paragraphs, a list for options or steps, `code` for names and paths, a fenced block for code. Never one long paragraph.
+
+**A PR chat with its own session.** On a new feature every PR's chat has a session of its own, and the user can give
+one to any other PR from its panel. The board starts it on the first message and resumes it after a reboot. Your
+watcher and `cli ask` then never report that chat: leave it alone. When you are that session:
+- Run `board.py watch --board $B --pr <key>` in the background instead of the board's watcher. It reports only that
+  PR's `pr_chat` and `mark_ready`. Everything in **PR chat** above holds, with this watcher.
+- You own that PR: its branch, description, PR loop and chat. Never touch another PR's branch, the cards, the board's
+  questions or a Workflow. Work that belongs to a card goes there as a comment (`cli comment --board $B --id <card>
+  --text "…"`): the board's session picks it up.
+- Other sessions use this bench at the same time. Edit in the app's checkout only while it is on this PR's branch;
+  otherwise work in a worktree of the branch (`git worktree add`), never `git switch` in the shared checkout. Migrate
+  only under the lock (**Serialized migrations**).
+- Tell the rest of the feature what it must know (a decision, a changed API, a new PR) in one line:
+  `cli pr --board $B --key <key> --text "…"`.
 
 **Linked PRs.** Every PR that belongs to a feature goes on its board, whichever repo it is in and whoever opened it:
 an upstream fix in another app, a follow-up split out of a PR, one the user opened by hand. Record it with `cli pr`
