@@ -1212,10 +1212,16 @@ def session_status(root, who=None):
 	try:
 		pane = pane_of(root, who)
 		pid = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5).stdout.strip()
-		with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
-			return json.load(f)
+		# a session the hub started runs under its start script: Claude is then the child of the pane's process
+		kids = subprocess.run(["pgrep", "-P", pid], capture_output=True, text=True, timeout=5).stdout.split()
+		for one in (pid, *kids):
+			path = os.path.expanduser(f"~/.claude/sessions/{one}.json")
+			if os.path.exists(path):
+				with open(path) as f:
+					return json.load(f)
 	except (OSError, ValueError, subprocess.SubprocessError):
-		return None
+		pass
+	return None
 
 
 def read_tail(path):
