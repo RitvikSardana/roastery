@@ -65,7 +65,7 @@ Files in this skill:
        running, or the fix touches anything outside this bench (other benches, the main site, system packages).
 2. **Grill the user on the board, not in the terminal.** Find or make the board first (§2). `cli ask --board $B`
    waits until nothing on the board page is unanswered, then prints the interview so far: a board made from the hub
-   opens with "What are you making?", and that answer is the brief. Then run a grill-with-docs session: load the
+   opens with "What are you making?", and that answer is the brief (an answer's `images` are files the user attached: Read them). Then run a grill-with-docs session: load the
    `grilling` and `domain-modeling` skills (grill-with-docs is just those two, and only the user can invoke it).
    - Ask only what changes the build; state the rest as assumptions. Post the questions together with
      `cli ask ... --no-wait`, one call each, then wait for all of them with `cli ask --board $B --default-after 900`

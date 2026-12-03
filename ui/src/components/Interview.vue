@@ -67,18 +67,38 @@
 			</button>
 
 			<div v-if="!q.open" class="ml-6 self-end whitespace-pre-wrap rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-gray-9">{{ q.a }}</div>
+			<div v-if="!q.open && q.images?.length" class="ml-6 flex flex-wrap justify-end gap-2">
+				<a v-for="img in q.images" :key="img" :href="`/f/${fid}/${img}`" target="_blank" class="rounded-3 focus-visible:ring-2 focus-visible:ring-outline-gray-3">
+					<img :src="`/f/${fid}/${img}`" alt="Attached by you" class="size-14 rounded-3 border border-outline-gray-2 object-cover" />
+				</a>
+			</div>
 			<div v-if="q.defaulted" class="self-end text-xs text-ink-gray-5">No answer in time, so the factory took its recommendation</div>
-			<form v-if="q.open && q.first && (!isBrief(q) || mode === 'brief') && !(q.plan && uploading)" class="ml-6 flex flex-col gap-2" @submit.prevent="answer(q, text)">
+			<form
+				v-if="q.open && q.first && (!isBrief(q) || mode === 'brief') && !(q.plan && uploading)"
+				class="ml-6 flex flex-col gap-2"
+				@submit.prevent="answer(q, text)"
+				@dragover.prevent
+				@drop.prevent="addFiles($event.dataTransfer.files)"
+			>
 				<Textarea
 					v-model="text"
 					:rows="brief && q.qid === 'q1' ? 5 : 2"
 					:placeholder="brief && q.qid === 'q1' ? 'Who is it for, what should they be able to do, and what is out of scope?' : q.options.length ? 'Or write your own answer' : 'Your answer'"
 					:aria-label="`Answer: ${q.question}`"
 					autofocus
+					@paste="paste"
 					@keydown.meta.enter.prevent="answer(q, text)"
 					@keydown.ctrl.enter.prevent="answer(q, text)"
 				/>
+				<div v-if="images.length" class="flex flex-wrap gap-2">
+					<div v-for="(img, i) in images" :key="i" class="relative">
+						<img :src="img" alt="Attachment" class="size-14 rounded-3 border border-outline-gray-2 object-cover" />
+						<Button class="absolute -right-2 -top-2" size="sm" variant="outline" icon="lucide-x" label="Remove image" @click="images.splice(i, 1)" />
+					</div>
+				</div>
 				<div class="flex flex-wrap items-center justify-end gap-2">
+					<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
+					<Button icon="lucide-paperclip" variant="ghost" label="Attach images" tooltip="Attach images, or paste or drop them" @click="picker[0].click()" />
 					<Button v-if="isBrief(q)" label="Back" variant="ghost" :disabled="sending" @click="mode = null" />
 					<span v-if="brief && q.qid === 'q1'" class="mr-auto text-sm text-ink-gray-5">Answering starts the factory in a new terminal window.</span>
 					<Button v-if="q.recommend && !q.options.length" label="Use recommended" :disabled="sending" @click="answer(q, q.recommend)" />
@@ -99,6 +119,7 @@
 import { computed, ref } from "vue";
 import { Badge, Button, LoadingIndicator, Textarea, toast } from "frappe-ui";
 
+import { useAttachments } from "../attachments.js";
 import { ago, md, post } from "../data.js";
 import SharePlan from "./SharePlan.vue";
 
@@ -106,6 +127,8 @@ const props = defineProps({ fid: { type: String, required: true }, interview: { 
 const emit = defineEmits(["answered", "thread"]);
 const text = ref("");
 const sending = ref(false);
+const picker = ref(null); // inside the v-for, so an array of one
+const { images, addFiles, pick, paste } = useAttachments();
 const LETTERS = "ABCDEFGHIJ";
 const OPTION =
 	"flex items-start gap-3 rounded-6 border border-outline-gray-2 bg-surface-elevation-1 px-3 py-2.5 text-left text-sm text-ink-gray-8 transition-colors hover:border-outline-gray-3 hover:bg-surface-gray-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 disabled:opacity-60";
@@ -158,8 +181,9 @@ async function answer(q, value) {
 	if (!value.trim() || sending.value) return;
 	sending.value = true;
 	try {
-		await post(props.fid, "answer", { qid: q.qid, text: value });
+		await post(props.fid, "answer", { qid: q.qid, text: value, images: value === text.value ? images.value : [] });
 		text.value = "";
+		images.value = [];
 		emit("answered");
 	} catch (e) {
 		toast.error(e.message);

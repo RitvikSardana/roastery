@@ -1703,7 +1703,10 @@ class Handler(BaseHTTPRequestHandler):
 					text = str(body.get("text", "")).strip()
 					if not q or not text:
 						return self.reply(409, {"error": "that question is already answered"} if not q else {"error": "write an answer"})
+					images = decode_images(body.get("images"))
 					q.update(a=text[:5000], answered=now())
+					if images:
+						q["images"] = save_images(root, f"shots/interview/{re.sub(r'[^A-Za-z0-9_-]', '-', q['qid'])}", images)
 					for msg in q.get("thread", []):  # the answer settles the thread
 						msg.pop("open", None)
 					if q["qid"] == "q1" and not data.get("started") and not data["cards"]:  # the brief is in: start the session that asks the rest
@@ -2205,13 +2208,15 @@ def run(a):
 				print(json.dumps({"discuss": [{"qid": x["qid"], "question": x["q"], "thread": x["thread"]} for x in talk],
 					"next": "reply in each thread with `board.py discuss --board B --qid Q --text ...`, then run this ask again"}, indent=1))
 				return
+			# Read these: the user attached them to the answer
+			seen = lambda x: {**x, "images": [os.path.join(os.path.abspath(a.board), i) for i in x["images"]]} if x.get("images") else x
 			if q:  # this question's answer
 				done = next(x for x in qs if x["qid"] == q["qid"])
 				if done.get("a") is not None:
-					print(json.dumps({"qid": q["qid"], "answer": done["a"], **({"thread": done["thread"]} if done.get("thread") else {})}, indent=1))
+					print(json.dumps({"qid": q["qid"], "answer": done["a"], **({"images": seen(done)["images"]} if done.get("images") else {}), **({"thread": done["thread"]} if done.get("thread") else {})}, indent=1))
 					return
 			elif all("a" in x for x in qs):  # no --text: the whole interview, once nothing is open
-				print(json.dumps(qs, indent=1))
+				print(json.dumps([seen(x) for x in qs], indent=1))
 				return
 			if time.time() > end:
 				sys.exit("no answer yet; run the same command again to keep waiting")
