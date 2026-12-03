@@ -373,7 +373,7 @@ const prUnread = (p, id = p.key) => {
 	return !seen || new Date(last.at) > new Date(seen);
 };
 // the board's own chat, with the master session
-const master = computed(() => data.value?.master || { key: "master", title: "Chat with the master", chat: [] });
+const master = computed(() => data.value?.master || { key: "master", title: "Chat with the orchestrator", chat: [] });
 const openMaster = () => router.replace({ query: { chat: 1 } });
 // how far up its stack a PR sits: 0 for one on the base branch
 const stackDepth = (p, n = 0) => {

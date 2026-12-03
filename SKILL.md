@@ -103,7 +103,7 @@ Files in this skill:
      your turn while a question is open: `cli ask` is the only way the board reaches you, and an answer that comes
      while nothing waits sits unread under a spinner. An answer
      arrives with its thread: read both. A question with a thread never defaults. A message in the board's chat that comes in
-     while you wait arrives the same way (`{"master_chat": [...]}`): answer it as in **Master chat**, then ask again.
+     while you wait arrives the same way (`{"master_chat": [...]}`): answer it as in **Orchestrator chat**, then ask again.
    - The board's `apps` (picked in the New dialog, also in the start command; an older board has one `app`) are the
      apps the feature lives in; ask which only when none is set. Answer from the code whatever the code can answer, and ask about the Frappe
      side too: which DocTypes, desk or portal or a frappe-ui page, roles and permissions, what has to keep working, and which site versions or editions it applies to when the code
@@ -343,7 +343,7 @@ watcher and `cli ask` then never report that chat: leave it alone. When you are 
   keep track of the whole feature: pass on what another PR needs to its session (`cli chat --board $B --pr <other>
   --order "…"`), move or comment the cards it touches, and save a decision as a note. Nothing to do: restart the watcher.
 
-**Master chat.** The board's session is the master: the board has one Chat button, and what the user writes there
+**Orchestrator chat.** The board's session is the orchestrator: the board has one Chat button, and what the user writes there
 reaches your watcher (or `cli ask`) as `"master_chat"` with its `messages`. The user does not pick a PR; you do.
 - About the feature as a whole (what is left, how it works, a comparison): answer it yourself with
   `cli chat --board $B --say "…"`, written like a PR chat reply. A choice gets `--option` buttons.

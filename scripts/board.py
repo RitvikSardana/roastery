@@ -24,8 +24,8 @@ Orchestrator:
                     # --pass needs-you --text "what the user must do" stays on the board through later "waiting" passes;
                     # any other pass, or --state, clears it
   board.py pr       --board B --key pr1 --say "Done: retitled it"   # replies in that PR's chat, answering the user's open messages
-  board.py chat     --board B --say "..." [--option "Go"]  # the master session replies in the board's own chat
-  board.py chat     --board B --pr KEY --order "..."      # the master passes work on to that PR's session (starts it when none runs)
+  board.py chat     --board B --say "..." [--option "Go"]  # the orchestrator (the board's session) replies in the board's own chat
+  board.py chat     --board B --pr KEY --order "..."      # the orchestrator passes work on to that PR's session (starts it when none runs)
   board.py hub      [--forget B] [--scan ~]              # list every feature on this machine; --scan registers old <repo>/.factory/* boards
   board.py rule     --add "text" [--scope helpdesk] | --list [--scope helpdesk,crm] | --remove r3 | --seed
                     # the user's standing rules (rules.json next to the hub file, the hub's Rules page). --list prints the
@@ -1650,7 +1650,7 @@ class Handler(BaseHTTPRequestHandler):
 					working = [m for m in (pr or {}).get("chat", []) if m.get("open")]
 					if not working:
 						return self.reply(409, {"error": "the factory isn't working on anything in this chat"})
-					err = stop_session(root, f"The user pressed Stop in the board's chat of {'PR ' + pr['key'] if kind == 'pr' else 'the master'}. Stop what you were doing for it and don't start the rest. Don't commit or push half-done work: leave it uncommitted and say so. Then say in that chat what you stopped and where the branch is ({say}), and start the watcher again.", session_of(data, kind, pr))
+					err = stop_session(root, f"The user pressed Stop in the board's chat of {'PR ' + pr['key'] if kind == 'pr' else 'the orchestrator'}. Stop what you were doing for it and don't start the rest. Don't commit or push half-done work: leave it uncommitted and say so. Then say in that chat what you stopped and where the branch is ({say}), and start the watcher again.", session_of(data, kind, pr))
 					if err:
 						return self.reply(409, {"error": err})
 					for m in working:
@@ -2193,7 +2193,7 @@ def run(a):
 							found.append({"pr": {k: p.get(k) for k in ("key", "title", "repo", "branch", "base", "state", "cards")},
 								"messages": [{"cid": m["cid"], "text": m["text"], **({"images": [os.path.join(os.path.abspath(a.board), i) for i in m["images"]]} if m.get("images") else {})} for m in ms]})
 					touch(data)
-				print(json.dumps({"master_chat": found, "next": "answer in the board's chat with `board.py chat --board B --say ...` (SKILL.md, Master chat), then run this ask again"}, indent=1))
+				print(json.dumps({"master_chat": found, "next": "answer in the board's chat with `board.py chat --board B --say ...` (SKILL.md, Orchestrator chat), then run this ask again"}, indent=1))
 				return
 			# the user asked about a question instead of answering: hand the thread over, once per message
 			new = lambda x: "a" not in x and (q is None or x["qid"] == q["qid"]) and any(m.get("open") and not m.get("dispatched") for m in x.get("thread", []))

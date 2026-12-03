@@ -30,7 +30,7 @@
 				<div class="min-w-0 basis-full">
 					<div class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
 						<Badge v-if="!master" :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
-						<span v-else>The master session: it answers, decides and passes work to the PRs</span>
+						<span v-else>The orchestrator session: it answers, decides and passes work to the PRs</span>
 						<span v-if="pr.branch" class="truncate font-mono text-xs">{{ pr.branch }} → {{ pr.base || "base" }}</span>
 					</div>
 					<!-- one quiet list: why it needs the user, the loop, the review. The badge above carries the colour -->
@@ -133,7 +133,7 @@
 									</div>
 								</div>
 								<span class="flex items-center gap-1.5 text-xs text-ink-gray-4" :title="m.at">
-									<Badge v-if="m.via" label="From the master" size="sm" />
+									<Badge v-if="m.via" label="From the orchestrator" size="sm" />
 									<Badge v-if="m.mode === 'discuss'" label="Discuss only" size="sm" />
 									{{ working && m.open && !m.dispatched ? "Queued · " : "" }}{{ ago(m.at) }}
 								</span>
@@ -187,7 +187,7 @@
 						</li>
 					</ol>
 					<div v-else class="flex flex-col items-start gap-3 pt-2">
-						<p class="text-base text-ink-gray-6">{{ master ? "Ask or decide anything about this feature. The master answers, or passes the work to the right PR." : "Ask about this PR, or tell the factory what to change on it. It replies here." }}</p>
+						<p class="text-base text-ink-gray-6">{{ master ? "Ask or decide anything about this feature. The orchestrator answers, or passes the work to the right PR." : "Ask about this PR, or tell the factory what to change on it. It replies here." }}</p>
 						<div v-if="!master" class="flex flex-wrap gap-2">
 							<Button v-for="q in SUGGESTIONS" :key="q" :label="q" size="sm" variant="outline" @click="suggest(q)" />
 						</div>
@@ -233,7 +233,7 @@
 						v-model="text"
 						variant="ghost"
 						:rows="1"
-						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? 'Message the master' : 'Message the factory about this PR'"
+						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? 'Message the orchestrator' : 'Message the factory about this PR'"
 						aria-label="Message about this PR"
 						@keydown.enter="onEnter"
 						@paste="paste"
