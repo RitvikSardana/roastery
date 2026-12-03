@@ -276,6 +276,7 @@ dialog::backdrop { background: transparent; }
 .shot img { display: block; max-width: none; user-select: none; }
 .commenting .shot img { cursor: crosshair; }
 .ring { position: absolute; width: 32px; height: 32px; transform: translate(-50%, -50%); border: 3px solid #e5383b; border-radius: 999px; box-shadow: 0 0 0 2px rgb(255 255 255 / .9); pointer-events: none; }
+[hidden] { display: none !important; }
 .note { align-self: center; width: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 12px; border-radius: 10px; background: #191c21; }
 .note textarea { font: 14px/1.5 var(--sans); padding: 8px 10px; border: 1px solid #2b2f37; border-radius: 8px; background: #121418; color: #eceef2; resize: vertical; }
 .note .row { display: flex; align-items: center; gap: 8px; }
@@ -422,7 +423,7 @@ $("note").addEventListener("submit", async (e) => {
 	const c = list[at], text = $("note-text").value.trim();
 	if (!spot || !text) return;
 	$("note-send").disabled = true;
-	$("note-status").textContent = "Sending…";
+	$("note-status").textContent = "Sharing feedback…";
 	try {
 		const res = await fetch(`/api/f/${fid}/comment`, {
 			method: "POST",
