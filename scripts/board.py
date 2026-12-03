@@ -71,7 +71,7 @@ STATES = ["planning", "running", "paused", "done", "failed"]
 # A feature ships as one or more PRs, planned on the board. "Mark as ready" turns planned ones into requested, each
 # ready for review or a draft; the orchestrator opens them and runs the PR loop (CI, plus Greptile or Guard) over the ready ones. A draft's
 # pill has a check that asks the orchestrator to mark it ready and loop it too.
-PR_STATES = ["planned", "requested", "opening", "draft", "looping", "satisfied", "needs-you", "merged", "closed", "failed"]
+PR_STATES = ["planned", "requested", "opening", "draft", "open", "looping", "satisfied", "needs-you", "merged", "closed", "failed"]
 FINAL_PR_STATES = ("merged", "closed")
 # One pr-loop pass outcome per PR, as its report line says; the board draws them as the loop's timeline
 PASSES = {"waiting": "looping", "fixed-and-pushed": "looping", "satisfied": "satisfied", "needs-you": "needs-you"}
@@ -1096,7 +1096,8 @@ def refresh_previews():
 
 
 def sync_prs():
-	"""Mark PRs merged or closed on GitHub as such on every board, whoever merged them and whether a session runs."""
+	"""Mark PRs merged, closed, marked ready or made a draft on GitHub as such on every board, whoever did it and
+	whether a session runs."""
 	while True:
 		try:
 			for row in hub_rows():
@@ -1110,21 +1111,35 @@ def sync_board_prs(root):
 	with board(root, write=False) as data:
 		urls = [p["url"] for p in data.get("prs", []) if p.get("url") and p.get("state") not in FINAL_PR_STATES]
 	found = {url: github_pr_state(url) for url in urls}
-	if not any(found.values()):
-		return
+	moved = lambda pr: synced_state(pr, found.get(pr.get("url")))
+	with board(root, write=False) as data:
+		if not any(moved(pr) for pr in data.get("prs", [])):
+			return
 	with board(root) as data:
 		for pr in data.get("prs", []):
-			state, note = found.get(pr.get("url")) or (None, None)
-			if state and pr.get("state") not in FINAL_PR_STATES:
+			state, note = moved(pr) or (None, None)
+			if state:
 				pr.update(state=state, note=note, at=now())
 				pr.pop("undraft", None)
 				pr.setdefault("log", []).append({"at": pr["at"], "state": state, "note": note})
 		touch(data)
 
 
+def synced_state(pr, github):
+	"""(state, note) when GitHub's answer moves this PR on the board, else None. Done PRs stay done. An open PR
+	only swaps Draft and Open: its loop states are the session's, and a pending Mark ready is the session's too."""
+	state, note = github or (None, None)
+	now_ = pr.get("state")
+	if not state or now_ in FINAL_PR_STATES:
+		return None
+	if state in FINAL_PR_STATES:
+		return state, note
+	return (state, note) if {now_, state} == {"draft", "open"} and not pr.get("undraft") else None
+
+
 def github_pr_state(url):
-	"""("merged" | "closed", note) once GitHub says the PR is done, else None."""
-	out = subprocess.run(["gh", "pr", "view", url, "--json", "state,mergeCommit"], capture_output=True, text=True, timeout=30)
+	"""What GitHub says of the PR: ("merged" | "closed" | "draft" | "open", note), or None when gh fails."""
+	out = subprocess.run(["gh", "pr", "view", url, "--json", "state,mergeCommit,isDraft"], capture_output=True, text=True, timeout=30)
 	if out.returncode:
 		return None
 	pr = json.loads(out.stdout)
@@ -1132,7 +1147,7 @@ def github_pr_state(url):
 		return "merged", f"Merged as {(pr.get('mergeCommit') or {}).get('oid', '')[:9]}".strip()
 	if pr["state"] == "CLOSED":
 		return "closed", "Closed without merging"
-	return None
+	return ("draft", "Made a draft on GitHub") if pr.get("isDraft") else ("open", "Marked ready on GitHub")
 
 
 def loop_status(pr, at=None):

@@ -375,6 +375,17 @@ def test_session_context():
 	assert b.session_step("unused", tail=busy)["text"] == "Run the tests" and b.session_context("unused", busy)["tokens"] == 1012
 
 
+def test_synced_state():
+	draft, loop, merged = {"state": "draft"}, {"state": "looping"}, {"state": "merged"}
+	assert board.synced_state(draft, ("open", "x")) == ("open", "x")
+	assert board.synced_state({"state": "open"}, ("draft", "x")) == ("draft", "x")
+	assert board.synced_state(draft, ("draft", "x")) is None
+	assert board.synced_state({"state": "draft", "undraft": {"at": "t"}}, ("open", "x")) is None  # the session's to finish
+	assert board.synced_state(loop, ("open", "x")) is None and board.synced_state(loop, ("draft", "x")) is None
+	assert board.synced_state(loop, ("merged", "m")) == ("merged", "m")
+	assert board.synced_state(merged, ("open", "x")) is None and board.synced_state(draft, None) is None
+
+
 def test_answered():
 	chat = [{"by": "user", "open": True, "dispatched": True}, {"by": "factory"}, {"by": "user", "open": True, "dispatched": True}, {"by": "user", "open": True}]
 	assert board.answered(chat) == [chat[0]]

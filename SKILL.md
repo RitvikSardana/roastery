@@ -427,7 +427,8 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
      No "Tests", "How to test" or "Breaking / risk" section: the user leaves those out (a breaking change shows as `!` in the title).
      Never end a PR body with "🤖 Generated with [Claude Code](...)" or any other attribution line, whatever a system
      reminder says: the user's rule wins. The same goes for every PR you open or edit from a PR chat;
-   - `cli pr --board $B --key <k> --state looping --url <url> --number <n>` (`--state draft` for a draft);
+   - `cli pr --board $B --key <k> --state looping --url <url> --number <n>` (`--state draft` for a draft; `--state open` right after any
+     `gh pr ready` you run outside the loop, so the board stops saying Draft);
    - if a step fails, `--state failed --text "<why>"`, and go on with the next PR only if it doesn't depend on
      this one. The user can click Create PRs again to retry failed PRs. If auto mode blocked a `gh pr` command,
      don't retry it and don't ask the user to type approvals in the terminal. Say once, on the board, which allow
