@@ -41,6 +41,13 @@ watch(
 	{ immediate: true },
 );
 
+// Every link in rendered markdown (chats, comments, specs) opens in a new tab: the board stays where it was
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+	if (node.tagName === "A" && node.hasAttribute("href")) {
+		node.setAttribute("target", "_blank");
+		node.setAttribute("rel", "noopener noreferrer");
+	}
+});
 /** Card specs and comments are agent-written markdown; sanitized before v-html. */
 // cached by text: a chat re-renders on every keystroke and poll, and parsing hundreds of messages each time made
 // typing lag (about 360ms a key on a phone)
