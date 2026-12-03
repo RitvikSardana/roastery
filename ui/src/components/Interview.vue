@@ -80,6 +80,19 @@
 				@dragover.prevent
 				@drop.prevent="addFiles($event.dataTransfer.files)"
 			>
+				<div v-if="images.length" class="flex flex-wrap gap-2">
+					<div v-for="(img, i) in images" :key="i" class="relative">
+						<img :src="img" alt="Attachment" class="size-14 rounded-3 border border-outline-gray-2 object-cover" />
+						<button
+							type="button"
+							class="absolute -right-1.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-surface-gray-7 text-ink-white focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+							aria-label="Remove image"
+							@click="images.splice(i, 1)"
+						>
+							<span class="lucide-x size-3" aria-hidden="true" />
+						</button>
+					</div>
+				</div>
 				<Textarea
 					v-model="text"
 					:rows="brief && q.qid === 'q1' ? 5 : 2"
@@ -90,12 +103,6 @@
 					@keydown.meta.enter.prevent="answer(q, text)"
 					@keydown.ctrl.enter.prevent="answer(q, text)"
 				/>
-				<div v-if="images.length" class="flex flex-wrap gap-2">
-					<div v-for="(img, i) in images" :key="i" class="relative">
-						<img :src="img" alt="Attachment" class="size-14 rounded-3 border border-outline-gray-2 object-cover" />
-						<Button class="absolute -right-2 -top-2" size="sm" variant="outline" icon="lucide-x" label="Remove image" @click="images.splice(i, 1)" />
-					</div>
-				</div>
 				<div class="flex flex-wrap items-center justify-end gap-2">
 					<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
 					<Button icon="lucide-paperclip" variant="ghost" label="Attach images" tooltip="Attach images, or paste or drop them" @click="picker[0].click()" />
