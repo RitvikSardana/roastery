@@ -1,5 +1,5 @@
 <template>
-	<PageHeaderMobile v-if="isMobile" title="Factory">
+	<PageHeaderMobile v-if="isMobile" title="Roastery">
 		<template #prefix><Button icon="lucide-menu" aria-label="Open features" variant="ghost" @click="drawerOpen = true" /></template>
 		<template #suffix>
 			<div class="flex items-center gap-2">

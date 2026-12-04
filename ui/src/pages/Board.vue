@@ -64,21 +64,21 @@
 				</span>
 				<span v-else-if="data.status" class="min-w-0 flex-1 truncate text-sm text-ink-gray-5" :title="data.status">{{ data.status }}</span>
 				<div class="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto" aria-label="Chat and pull requests">
-					<span v-if="data.ready && !prs.length && !prLinks.length" class="text-sm text-ink-gray-5">Ready: the factory is splitting this into PRs</span>
+					<span v-if="data.ready && !prs.length && !prLinks.length" class="text-sm text-ink-gray-5">Ready: the roastery is splitting this into PRs</span>
 					<!-- the chat with the master session: it answers, or passes the work to a PR's session -->
 					<Button variant="subtle" size="sm" icon-left="lucide-messages-square" @click="openMaster">
 						<span class="flex items-center gap-1.5">
 							Chat
-							<LoadingIndicator v-if="prWorking(master)" class="size-3" aria-label="The factory is working on your message" />
-							<span v-else-if="prUnread(master, 'master')" class="size-1.5 rounded-full bg-surface-blue-6" aria-label="The factory replied" />
+							<LoadingIndicator v-if="prWorking(master)" class="size-3" aria-label="The roastery is working on your message" />
+							<span v-else-if="prUnread(master, 'master')" class="size-1.5 rounded-full bg-surface-blue-6" aria-label="The roastery replied" />
 						</span>
 					</Button>
 					<Dropdown v-if="prs.length || prLinks.length" :options="prOptions" align="end">
 						<Button variant="subtle" size="sm" icon-left="lucide-git-pull-request" icon-right="lucide-chevron-down">
 							<span class="flex items-center gap-1.5">
 								{{ prCountLabel }}
-								<LoadingIndicator v-if="prs.some(prWorking)" class="size-3" aria-label="The factory is working on your message" />
-								<span v-else-if="prs.some(prUnread)" class="size-1.5 rounded-full bg-surface-blue-6" aria-label="The factory replied" />
+								<LoadingIndicator v-if="prs.some(prWorking)" class="size-3" aria-label="The roastery is working on your message" />
+								<span v-else-if="prs.some(prUnread)" class="size-1.5 rounded-full bg-surface-blue-6" aria-label="The roastery replied" />
 							</span>
 						</Button>
 					</Dropdown>
@@ -136,7 +136,7 @@
 					@click="openCard(openAsk[0].card)"
 				>
 					<span class="lucide-message-circle-question size-4 flex-none" aria-hidden="true" />
-					The factory is waiting on your answer in {{ data.cards.find((c) => c.id === openAsk[0].card)?.title || openAsk[0].card }}
+					The roastery is waiting on your answer in {{ data.cards.find((c) => c.id === openAsk[0].card)?.title || openAsk[0].card }}
 				</button>
 				<Interview v-else-if="!askCollapsed" :fid="fid" :interview="openAsk" :brief="false" class="mx-auto max-w-2xl" @answered="poll.reload" @thread="openThread" />
 			</div>
@@ -147,7 +147,7 @@
 					<div v-else class="flex flex-col items-center gap-2 rounded-5 border border-dashed border-outline-gray-2 px-6 py-14 text-center">
 						<span class="lucide-kanban size-6 text-ink-gray-4" aria-hidden="true" />
 						<div class="text-base font-medium text-ink-gray-8">No cards yet</div>
-						<p class="text-sm text-ink-gray-5">The factory adds a card per piece of work when it scopes the feature.</p>
+						<p class="text-sm text-ink-gray-5">The roastery adds a card per piece of work when it scopes the feature.</p>
 					</div>
 					<PlanDocs v-if="data.final_plan || data.plan" :final-plan="data.final_plan" :plan="data.plan" />
 					<!-- under the plan: the session is reading it, until it asks something or writes the final plan -->
@@ -158,7 +158,7 @@
 					<!-- The hub opens a terminal with the session once the brief is in; this is the way round when it couldn't,
 					     or when every answer is in and no session is left to read them -->
 					<div v-if="data.state === 'planning' && data.project && orphaned && data.interview.length > 1 && !data.started?.error" class="flex flex-col items-center gap-3 text-center">
-						<p class="text-sm text-ink-gray-6">No factory session is on this board, so nothing is reading your answers.</p>
+						<p class="text-sm text-ink-gray-6">No roastery session is on this board, so nothing is reading your answers.</p>
 						<div v-if="!uploading" class="flex gap-2">
 							<Button label="Continue planning" variant="solid" :loading="resuming" @click="resume" />
 							<Button label="Upload a plan" icon-left="lucide-file-text" @click="uploading = true" />
@@ -167,7 +167,7 @@
 					</div>
 					<div v-else-if="data.state === 'planning' && data.project && orphaned" class="flex flex-col items-center gap-2 text-center">
 						<p class="text-sm text-ink-gray-6">
-							{{ data.started?.error ? `The terminal didn't open (${data.started.error}).` : "" }} Start the factory yourself. It asks the rest of its questions here:
+							{{ data.started?.error ? `The terminal didn't open (${data.started.error}).` : "" }} Start the roastery yourself. It asks the rest of its questions here:
 						</p>
 						<div class="flex max-w-full items-center gap-2 rounded-4 bg-surface-gray-2 py-1 pl-3 pr-1">
 							<code class="min-w-0 break-all py-1 text-left text-sm text-ink-gray-8">{{ startCmd }}</code>
@@ -298,8 +298,8 @@ const router = useRouter();
 const poll = usePoll(() => `/api/f/${props.fid}`);
 const data = computed(() => poll.data.value);
 // the browser tab names the feature, so several boards open side by side tell apart
-watchEffect(() => (pageTitle.value = data.value?.feature ? `${data.value.feature} · Factory` : "Factory"));
-onUnmounted(() => (pageTitle.value = "Factory"));
+watchEffect(() => (pageTitle.value = data.value?.feature ? `${data.value.feature} · Roastery` : "Roastery"));
+onUnmounted(() => (pageTitle.value = "Roastery"));
 // the folder the board's files are in: the icon's tooltip shows it, a click copies it
 const copyFolder = () => navigator.clipboard.writeText(data.value.board).then(() => toast.success("Folder path copied"), () => toast.error("Could not copy the path"));
 // how full the session's context is; no percentage, the limit differs by model
@@ -310,7 +310,7 @@ const context = computed(() => {
 	return {
 		text: `${Math.round(c.tokens / 1000)}k context`,
 		cls: c.tokens > 150000 ? "text-ink-amber-7" : "text-ink-gray-5",
-		tip: `How much the factory's session is holding in memory. It compacts (summarises) near the limit and can forget details.${times}`,
+		tip: `How much the roastery's session is holding in memory. It compacts (summarises) near the limit and can forget details.${times}`,
 	};
 });
 const openAsk = computed(() => (data.value?.interview || []).filter((q) => q.a === undefined));
@@ -367,7 +367,7 @@ const prOptions = computed(() => {
 	}
 	return [...groups].map(([group, options]) => ({ key: group, group, options }));
 });
-// A PR chat's state for its row: the user wrote last and the factory is on it (or will be), or the factory replied since
+// A PR chat's state for its row: the user wrote last and the roastery is on it (or will be), or the roastery replied since
 // the user last opened that chat. Seen times are per browser; a board's first visit counts everything before it as seen.
 const prWorking = (p) => !!p.chat?.some((m) => m.open);
 const prSeen = useLocalStorage("factory-pr-seen", {});
@@ -405,8 +405,8 @@ function prOption(p) {
 					h("span", { class: "max-w-[calc(100vw-9rem)] truncate sm:max-w-md" }, prLabel(p)),
 					h(Badge, { label: state.label, theme: state.theme, size: "sm", class: "flex-none" }),
 					prWorking(p)
-						? h(LoadingIndicator, { class: "size-3 flex-none", title: p.chat.some((m) => m.open && m.dispatched) ? "Working on your message" : "Your message is waiting for the factory" })
-						: prUnread(p) && h("span", { class: "size-1.5 flex-none rounded-full bg-surface-blue-6", title: "The factory replied" }),
+						? h(LoadingIndicator, { class: "size-3 flex-none", title: p.chat.some((m) => m.open && m.dispatched) ? "Working on your message" : "Your message is waiting for the roastery" })
+						: prUnread(p) && h("span", { class: "size-1.5 flex-none rounded-full bg-surface-blue-6", title: "The roastery replied" }),
 				]),
 					// why it needs the user, right where the badge is
 					p.state === "needs-you" && p.needs && h("span", { class: "max-w-[calc(100vw-6rem)] whitespace-normal text-xs leading-snug text-ink-amber-7 sm:max-w-lg" }, p.needs),
@@ -467,7 +467,7 @@ async function permit(allow) {
 // a session that stopped with work waiting; the notice goes away once the resumed one is live
 // every session here: the board's, then each chat that has its own. The strips at the top show one at a time
 const sessions = computed(() => [
-	{ name: "The factory's session on this board", asks: "The factory", body: {}, permit: data.value.permit, stopped: data.value.stopped },
+	{ name: "The roastery's session on this board", asks: "The roastery", body: {}, permit: data.value.permit, stopped: data.value.stopped },
 	...prs.value.filter((p) => p.session).map((p) => ({ name: `The session of ${prLabel(p)}`, asks: `The session of ${prLabel(p)}`, body: { pr: p.key }, ...p.session })),
 ]);
 const permitOn = computed(() => sessions.value.find((s) => s.permit));
@@ -513,7 +513,7 @@ function afterUpload() {
 async function markPrReady(p) {
 	try {
 		await post(props.fid, "pr-ready", { key: p.key });
-		toast.success(`${prLabel(p)}: the factory marks it ready and starts the PR loop`);
+		toast.success(`${prLabel(p)}: the roastery marks it ready and starts the PR loop`);
 	} catch (e) {
 		toast.error(e.message);
 	}

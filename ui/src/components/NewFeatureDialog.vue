@@ -1,11 +1,11 @@
 <template>
-	<Dialog v-model:open="open" title="New feature" description="Makes its board. A factory session started on that bench builds it." :actions="actions">
+	<Dialog v-model:open="open" title="New feature" description="Makes its board. A roastery session started on that bench builds it." :actions="actions">
 		<form class="flex flex-col gap-4" @submit.prevent="create">
 			<TextInput v-model="feature" label="Feature name" placeholder="e.g. WhatsApp channel for tickets" required autofocus />
 			<MultiSelect
 				v-model="apps"
 				label="Apps"
-				placeholder="Optional: the factory asks if you leave it"
+				placeholder="Optional: the roastery asks if you leave it"
 				align="start"
 				:options="appOptions"
 				:empty-text="loading ? 'Sniffing out benches…' : 'No beans here: no benches found under your home folder'"
@@ -72,7 +72,7 @@ const note = computed(() => {
 	const b = benches.value.find((x) => x.path === bench.value);
 	if (!b) return apps.value.length && !best.value && fits.value.length ? "Every bench has a feature running on it." : "";
 	const where = `The board goes in ${tilde(b.path)}/.factory/.`;
-	const install = missing(b).length ? ` The factory installs ${missing(b).join(", ")} on it first.` : "";
+	const install = missing(b).length ? ` The roastery installs ${missing(b).join(", ")} on it first.` : "";
 	return `${where}${install}`;
 });
 // picking apps suggests the bench that suits them best
@@ -90,7 +90,7 @@ async function load() {
 		benches.value = (await res.json()).benches || [];
 		if (!benches.value.some((b) => b.path === bench.value)) bench.value = null; // keep the last pick between opens
 	} catch {
-		if (!benches.value.length) error.value = "Can't reach the factory server.";
+		if (!benches.value.length) error.value = "Can't reach the roastery server.";
 	}
 	loading.value = false;
 }

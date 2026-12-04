@@ -2,7 +2,7 @@
 	<Dialog v-model:open="open" :title="todo.length === 1 ? 'Create PR?' : 'Create PRs?'" :actions="actions">
 		<div class="flex flex-col gap-4">
 			<p class="text-base text-ink-gray-7">
-				The factory session commits, pushes and opens {{ todo.length === 1 ? "this PR" : todo.length ? "these PRs" : "the PRs" }}.
+				The roastery session commits, pushes and opens {{ todo.length === 1 ? "this PR" : todo.length ? "these PRs" : "the PRs" }}.
 				Checked ones open ready for review and go into the PR loop (CI, plus the review bot). Unchecked ones open as drafts; mark one ready later from the pull requests menu.
 			</p>
 			<div v-if="todo.length" class="flex flex-col gap-3">
@@ -15,7 +15,7 @@
 				</div>
 			</div>
 			<div v-else class="flex flex-col gap-2">
-				<p class="text-sm text-ink-gray-5">No PR split is planned yet, so the factory decides it.</p>
+				<p class="text-sm text-ink-gray-5">No PR split is planned yet, so the roastery decides it.</p>
 				<Checkbox v-model="all" padded label="Open them ready for review" description="Unchecked, they open as drafts and the PR loop waits for you." />
 			</div>
 			<p v-if="left" class="flex items-start gap-2 rounded-4 bg-surface-amber-1 px-3 py-2 text-sm text-ink-amber-8">

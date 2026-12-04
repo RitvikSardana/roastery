@@ -5,7 +5,7 @@
 	<PageHeader v-else><PageHeaderTitle title="Rules" /></PageHeader>
 
 	<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-5 sm:px-6">
-		<p class="text-base text-ink-gray-6">The factory reads these before it plans, builds, reviews and opens pull requests.</p>
+		<p class="text-base text-ink-gray-6">The roastery reads these before it plans, builds, reviews and opens pull requests.</p>
 
 		<form class="flex flex-col gap-2 rounded-5 border border-outline-gray-2 p-3" @submit.prevent="add">
 			<Textarea v-model="text" :rows="2" aria-label="New rule" placeholder="Write a rule, for example: A heading never ends with a question mark." />
@@ -18,7 +18,7 @@
 		<ErrorMessage v-if="poll.error.value && !rules" :message="poll.error.value" />
 		<Skeleton v-else-if="!rules" class="h-24 rounded-5" />
 		<p v-else-if="!rules.length" class="py-6 text-center text-base text-ink-gray-5">
-			No rules yet. Add one here, or tell the factory "add a rule" in a chat.
+			No rules yet. Add one here, or tell the roastery "add a rule" in a chat.
 		</p>
 		<section v-for="[name, list] in groups" v-else :key="name" class="flex flex-col gap-2">
 			<h2 class="text-sm font-medium text-ink-gray-5">{{ scopeLabel(name) }}</h2>
@@ -37,7 +37,7 @@
 					<div v-else class="flex items-start gap-1">
 						<button type="button" class="min-w-0 flex-1 rounded-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3" :aria-label="`Edit rule: ${r.text}`" @click="edit(r)">
 							<span class="block break-words text-base text-ink-gray-8 [&_code]:rounded-1 [&_code]:bg-surface-gray-2 [&_code]:px-1 [&_code]:text-sm" v-html="mdLine(r.text)" />
-							<span class="mt-0.5 block text-xs text-ink-gray-5">{{ r.by === "factory" ? "Saved by the factory" : "Added by you" }} · {{ ago(r.at) }}</span>
+							<span class="mt-0.5 block text-xs text-ink-gray-5">{{ r.by === "factory" ? "Saved by the roastery" : "Added by you" }} · {{ ago(r.at) }}</span>
 						</button>
 						<Button icon="lucide-pencil" aria-label="Edit" variant="ghost" size="sm" @click="edit(r)" />
 						<Button icon="lucide-trash-2" aria-label="Remove" variant="ghost" size="sm" @click="removing = r" />
@@ -56,7 +56,7 @@ import { Button, Dialog, ErrorMessage, PageHeader, PageHeaderMobile, PageHeaderT
 
 import { ago, drawerOpen, isMobile, mdLine, postJSON, usePoll } from "../data.js";
 
-// polled like the boards: a rule the factory saves from a chat shows up here by itself
+// polled like the boards: a rule the roastery saves from a chat shows up here by itself
 const poll = usePoll(() => "/api/rules");
 const rules = computed(() => poll.data.value?.rules);
 const groups = computed(() => {

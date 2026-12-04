@@ -1,5 +1,5 @@
 <template>
-	<!-- One planning question's thread, beside the board: the user talks it through with the factory, and the question
+	<!-- One planning question's thread, beside the board: the user talks it through with the roastery, and the question
 	     stays open until they answer it on the board -->
 	<div>
 		<div class="panel-backdrop fixed inset-0 z-40 bg-surface-alpha-gray-4" aria-hidden="true" @click="emit('close')" />
@@ -35,12 +35,12 @@
 				</div>
 
 				<p v-if="!thread.length" class="text-sm text-ink-gray-5">
-					Ask anything about this question. The factory replies here, and the question stays open until you answer it.
+					Ask anything about this question. The roastery replies here, and the question stays open until you answer it.
 				</p>
 				<ol class="flex flex-col gap-4" aria-label="Messages">
 					<li v-for="(m, i) in thread" :key="i" class="flex flex-col gap-0.5">
 						<div class="flex items-baseline gap-2 text-sm">
-							<span class="font-medium text-ink-gray-9">{{ m.by === "user" ? "You" : "Factory" }}</span>
+							<span class="font-medium text-ink-gray-9">{{ m.by === "user" ? "You" : "Roastery" }}</span>
 							<span class="text-xs text-ink-gray-4" :title="m.at">{{ ago(m.at) }}</span>
 						</div>
 						<div class="prose prose-v3 max-w-none break-words text-sm text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
@@ -49,11 +49,11 @@
 				</ol>
 				<div v-if="open && thread.at(-1)?.by === 'user' && live && idle" class="flex items-center gap-2 text-sm text-ink-gray-5" role="status">
 					<span class="lucide-coffee size-3.5 flex-none" aria-hidden="true" />
-					<span class="flex-1">The roaster's idle: the factory stopped before reading this.</span>
+					<span class="flex-1">The roaster's idle: the roastery stopped before reading this.</span>
 					<Button label="Nudge" icon-left="lucide-hand" size="sm" variant="subtle" :loading="nudging" @click="nudge" />
 				</div>
 				<div v-else-if="open && thread.at(-1)?.by === 'user'" class="flex items-center gap-2 text-sm text-ink-gray-5" role="status">
-					<LoadingIndicator class="size-3.5" /> {{ live ? (compacting ? `${compactLine} Back in a minute or two.` : replying) : "The roaster's gone cold: no factory session is on this board to reply. Continue planning from the board." }}
+					<LoadingIndicator class="size-3.5" /> {{ live ? (compacting ? `${compactLine} Back in a minute or two.` : replying) : "The roaster's gone cold: no roastery session is on this board to reply. Continue planning from the board." }}
 				</div>
 				<div v-if="!open" class="rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-gray-9">
 					<span class="font-medium">You answered:</span> <span class="whitespace-pre-wrap">{{ question.a }}</span>

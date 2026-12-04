@@ -1,5 +1,5 @@
 <template>
-	<!-- The factory's planning questions, one at a time: the session asks with `board.py ask` and waits for the answer here -->
+	<!-- The roastery's planning questions, one at a time: the session asks with `board.py ask` and waits for the answer here -->
 	<ol class="flex flex-col gap-6" aria-label="Planning questions">
 		<li v-for="q in shown" :key="q.qid" class="flex flex-col gap-3">
 			<div class="flex items-start gap-2">
@@ -61,7 +61,7 @@
 				<span class="lucide-message-circle size-4" aria-hidden="true" />
 				<template v-if="q.thread?.length">
 					<span class="font-medium">{{ q.thread.length }} {{ q.thread.length === 1 ? "message" : "messages" }}</span>
-					<span class="text-ink-gray-4">{{ q.open && q.thread.at(-1).by === "user" ? "· waiting for the factory" : `· last ${ago(q.thread.at(-1).at)}` }}</span>
+					<span class="text-ink-gray-4">{{ q.open && q.thread.at(-1).by === "user" ? "· waiting for the roastery" : `· last ${ago(q.thread.at(-1).at)}` }}</span>
 				</template>
 				<template v-else>Ask about this</template>
 			</button>
@@ -72,7 +72,7 @@
 					<img :src="`/f/${fid}/${img}`" alt="Attached by you" class="size-14 rounded-3 border border-outline-gray-2 object-cover" />
 				</a>
 			</div>
-			<div v-if="q.defaulted" class="self-end text-xs text-ink-gray-5">No answer in time, so the factory took its recommendation</div>
+			<div v-if="q.defaulted" class="self-end text-xs text-ink-gray-5">No answer in time, so the roastery took its recommendation</div>
 			<form
 				v-if="q.open && q.first && (!isBrief(q) || mode === 'brief') && !(q.plan && uploading)"
 				class="ml-6 flex flex-col gap-2"
@@ -107,7 +107,7 @@
 					<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
 					<Button icon="lucide-paperclip" variant="ghost" label="Attach images" tooltip="Attach images, or paste or drop them" @click="picker[0].click()" />
 					<Button v-if="isBrief(q)" label="Back" variant="ghost" :disabled="sending" @click="mode = null" />
-					<span v-if="brief && q.qid === 'q1'" class="mr-auto text-sm text-ink-gray-5">Answering starts the factory in a new terminal window.</span>
+					<span v-if="brief && q.qid === 'q1'" class="mr-auto text-sm text-ink-gray-5">Answering starts the roastery in a new terminal window.</span>
 					<Button v-if="q.recommend && !q.options.length" label="Use recommended" :disabled="sending" @click="answer(q, q.recommend)" />
 					<Button type="submit" variant="solid" label="Answer" :loading="sending" :disabled="!text.trim()" />
 				</div>
@@ -140,8 +140,8 @@ const LETTERS = "ABCDEFGHIJ";
 const OPTION =
 	"flex items-start gap-3 rounded-6 border border-outline-gray-2 bg-surface-elevation-1 px-3 py-2.5 text-left text-sm text-ink-gray-8 transition-colors hover:border-outline-gray-3 hover:bg-surface-gray-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 disabled:opacity-60";
 const STARTS = [
-	{ mode: "brief", label: "Start planning", icon: "lucide-messages-square", hint: "Describe it. The factory asks what it needs, and you can add a plan at the end." },
-	{ mode: "plan", label: "Add a plan", icon: "lucide-file-text", hint: "Paste or attach the plan you have. The factory asks only what it leaves open." },
+	{ mode: "brief", label: "Start planning", icon: "lucide-messages-square", hint: "Describe it. The roastery asks what it needs, and you can add a plan at the end." },
+	{ mode: "plan", label: "Add a plan", icon: "lucide-file-text", hint: "Paste or attach the plan you have. The roastery asks only what it leaves open." },
 ];
 const mode = ref(null); // the brief: "brief" (describe it) or "plan" (share one)
 const uploading = ref(false); // the plan question: the upload form is open

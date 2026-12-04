@@ -44,7 +44,7 @@
 			<p class="text-xs text-ink-gray-5">
 				From Claude Code's records of each workflow run on this board. Tokens are the agents' own: fresh input plus output, with cache reads
 				listed apart since they cost about a tenth as much. Peak context is the most one model turn carried, as a share of the ~270K at which
-				an agent auto-compacts; over 30% is red. The factory session that launches the runs isn't counted.
+				an agent auto-compacts; over 30% is red. The roastery session that launches the runs isn't counted.
 			</p>
 		</div>
 	</Dialog>
@@ -71,7 +71,7 @@ const dur = (secs) => {
 };
 const sum = (rows, k) => rows.reduce((n, r) => n + (r[k] || 0), 0);
 const tokens = (a) => a.input + a.output;
-// Agents auto-compact at about this much context; the factory keeps each one under 30% of it
+// Agents auto-compact at about this much context; the roastery keeps each one under 30% of it
 const WINDOW = 270_000;
 const ctx = (peak) => (peak ? { text: `${Math.round((peak / WINDOW) * 100)}%`, warn: peak > WINDOW * 0.3, title: `${num(peak)} tokens at the peak` } : "");
 const peakOf = (rows) => Math.max(0, ...rows.map((a) => a.peak || 0));

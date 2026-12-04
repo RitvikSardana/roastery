@@ -210,7 +210,7 @@
 				<div class="flex flex-wrap items-center gap-2">
 					<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
 					<Button icon="lucide-image-plus" variant="ghost" label="Attach images" tooltip="Attach images" @click="picker.click()" />
-					<Select v-model="mode" :options="modeOptions" class="w-44" aria-label="What the factory does with it" />
+					<Select v-model="mode" :options="modeOptions" class="w-44" aria-label="What the roastery does with it" />
 					<template v-if="mode !== 'discuss'">
 						<span class="text-sm text-ink-gray-5">then</span>
 						<Select v-model="then" :options="thenOptions" class="w-32" aria-label="Then move card to" />
@@ -286,7 +286,7 @@ const picker = ref(null);
 const text = ref("");
 const { images, addFiles, pick, paste } = useAttachments();
 const then = ref("Feedback");
-// What the factory does with a comment: pick the lane itself (a small change takes one agent), the whole review line, or only talk
+// What the roastery does with a comment: pick the lane itself (a small change takes one agent), the whole review line, or only talk
 const mode = ref("auto");
 const MODE_LABEL = { full: "Full review", discuss: "Discussion" };
 const modeOptions = [
@@ -340,10 +340,10 @@ const current = computed(() => {
 	if (props.asks.length) return { live: false, icon: "lucide-message-circle-question", text: "Waiting for your answer above", detail: "" };
 	// the watcher hands a comment to the session (dispatched) before any agent tags the card
 	const taken = card.column === "Feedback" && (card.comments || []).some((c) => c.open && !c.reply_to && c.by === "user" && c.dispatched);
-	if (taken) return { live: true, icon: "lucide-bot", text: "The factory has your comment", detail: "" };
+	if (taken) return { live: true, icon: "lucide-bot", text: "The roastery has your comment", detail: "" };
 	// blocked with no question to the user: say so, and offer to ask (the session should have asked already)
 	if (card.column === "Blocked")
-		return { live: false, icon: COLUMN_ICONS.Blocked || "lucide-circle", text: "Blocked. The factory hasn't asked you anything about it yet", detail: lastTag.value, unasked: true };
+		return { live: false, icon: COLUMN_ICONS.Blocked || "lucide-circle", text: "Blocked. The roastery hasn't asked you anything about it yet", detail: lastTag.value, unasked: true };
 	const active = live && ["Building", "Review", "Fixing", "Testing"].includes(card.column);
 	return {
 		live: active,
@@ -469,7 +469,7 @@ async function annotated(src, { x, y }) {
 	const png = canvas.toDataURL("image/png");
 	return png.length < 10_000_000 ? png : canvas.toDataURL("image/jpeg", 0.85); // keep huge full-page shots under the 8 MB limit
 }
-// a blocked card nobody asked the user about: ask the factory, as a discuss comment, to put it as a question
+// a blocked card nobody asked the user about: ask the roastery, as a discuss comment, to put it as a question
 const askedWhy = computed(() => (props.card.comments || []).some((c) => c.open && !c.reply_to && c.by === "user"));
 const asking = ref(false);
 async function askWhy() {

@@ -2,7 +2,7 @@
 	<!-- The user's own plan: the session reads it with the code, asks what's open or contradicts, then writes the final plan -->
 	<form class="flex flex-col gap-2" @submit.prevent="share">
 		<p class="text-sm text-ink-gray-6">
-			Paste your plan or attach a Markdown file. The factory reads it with the code, asks about anything it leaves open or that
+			Paste your plan or attach a Markdown file. The roastery reads it with the code, asks about anything it leaves open or that
 			contradicts your answers, and shows you the final plan before it builds.
 		</p>
 		<Textarea

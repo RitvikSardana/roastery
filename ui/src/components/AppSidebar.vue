@@ -1,8 +1,8 @@
 <template>
 	<!-- drawer: the same items inside the mobile BottomSheet, which brings its own title -->
-	<component :is="drawer ? 'div' : Sidebar" aria-label="Factory" :class="drawer ? '' : 'border-e border-outline-gray-1'">
+	<component :is="drawer ? 'div' : Sidebar" aria-label="Roastery" :class="drawer ? '' : 'border-e border-outline-gray-1'">
 		<div class="flex flex-col p-2" :class="{ 'h-full': !drawer }">
-			<SidebarHeader v-if="!drawer" title="Factory" :subtitle="subtitle">
+			<SidebarHeader v-if="!drawer" title="Roastery" :subtitle="subtitle">
 				<template #prefix>
 					<span class="grid size-full place-items-center rounded-4 bg-surface-gray-9 text-ink-base">
 						<span class="lucide-factory size-4" aria-hidden="true" />
@@ -29,9 +29,9 @@
 							:active="route.path === `/f/${f.fid}`"
 						>
 							<template #suffix>
-								<!-- a number: that many things wait on the user. A blue dot: the factory has work in progress here -->
+								<!-- a number: that many things wait on the user. A blue dot: the roastery has work in progress here -->
 								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
-								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The factory is working here" />
+								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>
@@ -52,9 +52,9 @@
 							:active="route.path === `/f/${f.fid}`"
 						>
 							<template #suffix>
-								<!-- a number: that many things wait on the user. A blue dot: the factory has work in progress here -->
+								<!-- a number: that many things wait on the user. A blue dot: the roastery has work in progress here -->
 								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
-								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The factory is working here" />
+								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>

@@ -2,7 +2,7 @@
 	<FrappeUIProvider>
 		<MobileShell v-if="isMobile">
 			<router-view />
-			<BottomSheet v-model:open="drawerOpen" title="Factory"><AppSidebar drawer /></BottomSheet>
+			<BottomSheet v-model:open="drawerOpen" title="Roastery"><AppSidebar drawer /></BottomSheet>
 		</MobileShell>
 		<DesktopShell v-else :scroll="route.meta.scroll !== false">
 			<template #sidebar><AppSidebar /></template>

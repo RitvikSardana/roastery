@@ -1212,7 +1212,7 @@ def stop_session(root, say, who=None):
 	except OSError:
 		pane = ""
 	if not pane or subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_id}"], capture_output=True, text=True).stdout.strip() != pane:
-		return "can't reach the factory's session from here: stop it in its terminal"
+		return "can't reach the roastery's session from here: stop it in its terminal"
 	subprocess.run(["tmux", "send-keys", "-t", pane, "Escape"])
 	time.sleep(1.5)
 	subprocess.run(["tmux", "send-keys", "-t", pane, "-l", say])
@@ -1435,7 +1435,7 @@ def session_permit(root, who=None):
 def permit_session(root, allow, who=None):
 	"""Answer the session's permission prompt: allow once, or deny. Returns an error or None."""
 	if not session_permit(root, who):
-		return "the factory isn't waiting on a permission prompt"
+		return "the roastery isn't waiting on a permission prompt"
 	pane = pane_of(root, who)
 	subprocess.run(["tmux", "send-keys", "-t", pane, "1" if allow else "Escape"])
 	return None
@@ -1475,7 +1475,7 @@ def session_idle(root, who=None):
 def nudge_session(root, who=None):
 	"""Tell an idle session on this board to pick up what waits for it. Returns an error or None."""
 	if not session_idle(root, who):
-		return "the factory is already on it, or no session here can be nudged"
+		return "the roastery is already on it, or no session here can be nudged"
 	pane = pane_of(root, who)
 	say = (f"The user pressed Nudge on the board at {root}: something there waits for you. Run `board.py ask --board {root}` "
 		"(or its watcher) to pick it up, and keep it running while a question or message is open.")
@@ -1676,7 +1676,7 @@ class Handler(BaseHTTPRequestHandler):
 					say = f"board.py chat --board {root} --say ..." if kind == "master" else f"board.py pr --board {root} --key {pr['key']} --say ..." if pr else ""
 					working = [m for m in (pr or {}).get("chat", []) if m.get("open")]
 					if not working:
-						return self.reply(409, {"error": "the factory isn't working on anything in this chat"})
+						return self.reply(409, {"error": "the roastery isn't working on anything in this chat"})
 					err = stop_session(root, f"The user pressed Stop in the board's chat of {'PR ' + pr['key'] if kind == 'pr' else 'the orchestrator'}. Stop what you were doing for it and don't start the rest. Don't commit or push half-done work: leave it uncommitted and say so. Then say in that chat what you stopped and where the branch is ({say}), and start the watcher again.", session_of(data, kind, pr))
 					if err:
 						return self.reply(409, {"error": err})
@@ -1712,7 +1712,7 @@ class Handler(BaseHTTPRequestHandler):
 					return self.reply(200, {"question": q})
 				if m.group(2) == "resume":  # every answer is in and no session is left to read them
 					if live(root, data):
-						return self.reply(409, {"error": "a factory session is already on this board"})
+						return self.reply(409, {"error": "a roastery session is already on this board"})
 					data["started"] = start_session(root, data, f"/ritvik-factory {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say.")
 					touch(data)
 					return self.reply(200, {"started": data["started"]})
@@ -2153,7 +2153,7 @@ def run(a):
 			sys.exit("That command isn't in the chat any more.")
 		import readline
 		readline.set_startup_hook(lambda: readline.insert_text(cmds[n]))
-		print(f"From the factory's message on {pr.get('title') or a.key}. Enter runs it here on the VM; edit it first, or Ctrl+C to cancel.")
+		print(f"From the roastery's message on {pr.get('title') or a.key}. Enter runs it here on the VM; edit it first, or Ctrl+C to cancel.")
 		try:
 			cmd = input("$ ").strip()
 		except (KeyboardInterrupt, EOFError):
@@ -2176,9 +2176,9 @@ def run(a):
 		req = urllib.request.Request(f"http://127.0.0.1:8766/api/f/{a.fid}/pr-chat", data=json.dumps({"key": a.key, "text": text}).encode(), headers={"Content-Type": "application/json"}, method="POST")
 		try:
 			urllib.request.urlopen(req, timeout=10)
-			print(f"\n{'Done' if rc == 0 else f'Exit {rc}'}. Posted to the chat, so the factory carries on.")
+			print(f"\n{'Done' if rc == 0 else f'Exit {rc}'}. Posted to the chat, so the roastery carries on.")
 		except OSError as e:
-			print(f"\nCouldn't post to the chat ({e}): tell the factory yourself.")
+			print(f"\nCouldn't post to the chat ({e}): tell the roastery yourself.")
 	elif a.cmd == "push":
 		push_pr(a.board, a.key, a.force)
 	elif a.cmd == "ask":

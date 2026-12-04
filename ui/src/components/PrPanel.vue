@@ -117,7 +117,7 @@
 					</div>
 					<ol v-if="pr.chat?.length" class="flex flex-col gap-5" aria-label="Chat about this PR">
 						<template v-for="m in shownChat" :key="m.cid">
-							<!-- yours: a bubble on the right; the factory's: plain text on the left, so long replies read like a doc -->
+							<!-- yours: a bubble on the right; the roastery's: plain text on the left, so long replies read like a doc -->
 							<li v-if="m.stop" class="flex items-center justify-center gap-2 text-sm text-ink-gray-5">
 								<span class="lucide-square size-3" aria-hidden="true" />
 								<span>You stopped it · {{ ago(m.at) }}</span>
@@ -142,7 +142,7 @@
 								<span class="grid size-6 flex-none place-items-center rounded-full bg-surface-gray-2 text-ink-gray-6" aria-hidden="true"><span class="lucide-bot size-3.5" /></span>
 								<div class="min-w-0 flex-1">
 									<div class="flex items-baseline gap-2 text-sm">
-										<span class="font-medium text-ink-gray-8">Factory</span>
+										<span class="font-medium text-ink-gray-8">Roastery</span>
 										<span class="text-xs text-ink-gray-4" :title="m.at">{{ ago(m.at) }}</span>
 									</div>
 									<div v-if="m.text" class="prose prose-v3 mt-1 max-w-none break-words text-base text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
@@ -177,7 +177,7 @@
 								</li>
 							</ol>
 						</li>
-						<!-- an open message: the factory's reply is coming -->
+						<!-- an open message: the roastery's reply is coming -->
 						<li v-if="pending || working" class="flex items-center gap-3" role="status">
 							<span class="grid size-6 flex-none place-items-center rounded-full bg-surface-gray-2" aria-hidden="true"><LoadingIndicator class="size-3.5" /></span>
 							<span class="min-w-0 flex-1 text-base text-ink-gray-5">{{ status }}</span>
@@ -187,7 +187,7 @@
 						</li>
 					</ol>
 					<div v-else class="flex flex-col items-start gap-3 pt-2">
-						<p class="text-base text-ink-gray-6">{{ master ? "Ask or decide anything about this feature. The orchestrator answers, or passes the work to the right PR." : "Ask about this PR, or tell the factory what to change on it. It replies here." }}</p>
+						<p class="text-base text-ink-gray-6">{{ master ? "Ask or decide anything about this feature. The orchestrator answers, or passes the work to the right PR." : "Ask about this PR, or tell the roastery what to change on it. It replies here." }}</p>
 						<div v-if="!master" class="flex flex-wrap gap-2">
 							<Button v-for="q in SUGGESTIONS" :key="q" :label="q" size="sm" variant="outline" @click="suggest(q)" />
 						</div>
@@ -233,7 +233,7 @@
 						v-model="text"
 						variant="ghost"
 						:rows="1"
-						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? 'Message the orchestrator' : 'Message the factory about this PR'"
+						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? 'Message the orchestrator' : 'Message the roastery about this PR'"
 						aria-label="Message about this PR"
 						@keydown.enter="onEnter"
 						@paste="paste"
@@ -242,7 +242,7 @@
 						<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
 						<Button icon="lucide-paperclip" variant="ghost" label="Attach images" tooltip="Attach images, or paste or drop them" @click="picker.click()" />
 						<span class="ml-auto text-xs text-ink-gray-4 max-sm:hidden">Enter to send, Shift+Enter for a new line</span>
-						<Switch v-model="discuss" class="max-sm:ml-auto" size="sm" label="Discuss only" title="The factory answers and proposes. It changes nothing until you say so." />
+						<Switch v-model="discuss" class="max-sm:ml-auto" size="sm" label="Discuss only" title="The roastery answers and proposes. It changes nothing until you say so." />
 						<Button type="submit" variant="solid" icon="lucide-arrow-up" label="Send" :loading="sending" :disabled="!text.trim() && !images.length" />
 					</div>
 				</div>
@@ -289,7 +289,7 @@ const live = computed(() => prLive(props.pr));
 const cards = computed(() => props.allCards.filter((c) => props.pr.cards?.includes(c.id)));
 const liveText = computed(() => {
 	const last = steps.value.at(-1);
-	if (props.pr.state !== "looping") return "The factory is opening this PR";
+	if (props.pr.state !== "looping") return "The roastery is opening this PR";
 	const rounds = steps.value.filter((s) => s.pass === "fixed-and-pushed").length;
 	return `Loop running${rounds ? `, ${rounds} round${rounds === 1 ? "" : "s"} of fixes so far` : ""}. Last pass ${ago(last?.at)}; CI and the review bot re-run on each push.`;
 });
@@ -344,7 +344,7 @@ async function showEarlier() {
 	}
 	nextTick(() => (el.scrollTop = el.scrollHeight - before));
 }
-// a tick on a checklist is saved at once; the factory hears of it when all are done or with the next message
+// a tick on a checklist is saved at once; the roastery hears of it when all are done or with the next message
 async function tick(m, n, done) {
 	try {
 		put((await post(props.fid, "pr-step", { key: props.pr.key, cid: m.cid, n, done })).message);
@@ -376,7 +376,7 @@ watch(tab, () => {
 	atBottom.value = true;
 });
 
-// The PR's chat: the board's watcher hands each message to the factory session, which replies with `board.py pr --say`
+// The PR's chat: the board's watcher hands each message to the roastery session, which replies with `board.py pr --say`
 // an unsent message stays per board and PR, so leaving the chat never loses it
 const drafts = useLocalStorage("factory-pr-drafts", {});
 const draftKey = computed(() => `${props.fid}/${props.master ? "master-" : ""}${props.pr.key}`);
@@ -399,7 +399,7 @@ function suggest(q) {
 }
 // "Stuck here" on a checklist step: the next message (and its screenshot) names the step
 const stuck = (n) => suggest(`Step ${n}: ${text.value.replace(/^Step \d+: /, "")}`);
-// "Discuss only", remembered per PR: the factory answers and proposes, and changes nothing
+// "Discuss only", remembered per PR: the roastery answers and proposes, and changes nothing
 const discussing = useLocalStorage("factory-pr-discuss", {});
 const discuss = computed({
 	get: () => !!discussing.value[draftKey.value],
@@ -444,7 +444,7 @@ const status = computed(() =>
 	sess.value.stopped
 		? "The session of this chat has stopped."
 		: working.value && sess.value.permit
-		? "On hold: the factory needs your OK to run a command. Answer it at the top of the board."
+		? "On hold: the roastery needs your OK to run a command. Answer it at the top of the board."
 		: working.value && sess.value.compacting
 		? `${compactLine} Back in a minute or two.`
 		: working.value
@@ -480,7 +480,7 @@ async function stop() {
 	}
 }
 const url = (file) => `/f/${props.fid}/${file}`;
-// `choice`: a reply button of the factory's last message. It is a decision, so it never goes as discuss-only
+// `choice`: a reply button of the roastery's last message. It is a decision, so it never goes as discuss-only
 async function send(choice) {
 	const picked = typeof choice === "string";
 	if ((!picked && !text.value.trim() && !images.value.length) || sending.value) return;
@@ -508,7 +508,7 @@ function viewDraft(i) {
 	viewIndex.value = i;
 }
 function view(m, i) {
-	viewItems.value = m.images.map((f) => ({ src: url(f), caption: m.by === "user" ? "Attached by you" : "Attached by the factory", sub: ago(m.at) }));
+	viewItems.value = m.images.map((f) => ({ src: url(f), caption: m.by === "user" ? "Attached by you" : "Attached by the roastery", sub: ago(m.at) }));
 	viewIndex.value = i;
 }
 

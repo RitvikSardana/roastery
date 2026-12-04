@@ -89,7 +89,7 @@ export function usePoll(url) {
 				data.value = JSON.parse(text);
 			}
 		} catch (e) {
-			error.value = e.message || "Can't reach the factory server.";
+			error.value = e.message || "Can't reach the roastery server.";
 		}
 		if (!stopped) timer = setTimeout(tick, POLL_MS);
 	}
@@ -112,7 +112,7 @@ export function usePoll(url) {
 }
 
 // a session compacting its context goes quiet for a minute or two; one of these says so, picked once per view
-export const COMPACTING_TIP = "The factory's session is compacting its context. It goes quiet for a minute or two, then carries on.";
+export const COMPACTING_TIP = "The roastery's session is compacting its context. It goes quiet for a minute or two, then carries on.";
 export const compactingLine = () =>
 	["Compacting: emptying the grounds bin…", "Compacting: sweeping up the chaff…", "Compacting: tamping down its memory…", "Compacting: a quick descale…"][
 		Math.floor(Math.random() * 4)
@@ -150,8 +150,8 @@ export const NEED_KIND = {
 	stopped: { label: "Stopped", icon: "lucide-circle-pause" },
 };
 // The browser tab's title: the page's own, after how many things wait for the user (App.vue writes it)
-export const pageTitle = ref("Factory");
-// A feature's PRs: planned on the board, opened by the factory after "Create PRs", then the PR loop (CI, plus Greptile or Guard)
+export const pageTitle = ref("Roastery");
+// A feature's PRs: planned on the board, opened by the roastery after "Create PRs", then the PR loop (CI, plus Greptile or Guard)
 export const PR_STATE = {
 	planned: { label: "Planned", theme: "gray" },
 	requested: { label: "Requested", theme: "gray" },
@@ -213,12 +213,12 @@ export function tone(text) {
 }
 
 // Who wrote a comment, in words: "fix:inbound:r1" -> "Fixer"
-const AUTHORS = { user: "You", orchestrator: "Factory", fast: "Fast lane", build: "Builder", feedback: "Fixer", fix: "Fixer", review: "Reviewer", integrate: "Integrator", architect: "Architect", critic: "Critic" };
+const AUTHORS = { user: "You", orchestrator: "Roastery", fast: "Fast lane", build: "Builder", feedback: "Fixer", fix: "Fixer", review: "Reviewer", integrate: "Integrator", architect: "Architect", critic: "Critic" };
 export const author = (by) => AUTHORS[by.split(":")[0]] || by;
 
 /** "review:ui:bell:r1" on card "bell" -> "review ui r1" */
 export const who = (agent, cardId) =>
-	agent === "orchestrator" ? "Factory" : agent.split(":").filter((p) => p !== cardId).join(" ").replace(/^fast\b/, "fast lane");
+	agent === "orchestrator" ? "Roastery" : agent.split(":").filter((p) => p !== cardId).join(" ").replace(/^fast\b/, "fast lane");
 
 // Board stamps carry their UTC offset; older ones are the hub's local time without one, and the hub runs on the VM in UTC
 export const toDate = (iso) => new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);
