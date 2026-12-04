@@ -13,7 +13,7 @@
 			<div class="mt-3 flex flex-none flex-col gap-0.5">
 				<SidebarItem label="All features" icon="lucide-layout-grid" route="/" :active="route.path === '/'">
 					<template v-if="waiting" #suffix>
-						<span class="ml-2 mr-2.5 text-sm tabular-nums text-ink-gray-5" :aria-label="`${waiting} waiting for you`">{{ waiting }}</span>
+						<Badge :label="waiting" class="ml-2 mr-2" :aria-label="`${waiting} waiting for you`" />
 					</template>
 				</SidebarItem>
 				<SidebarItem label="Rules" icon="lucide-book-check" route="/rules" :active="route.path === '/rules'" />
@@ -30,7 +30,7 @@
 						>
 							<template #suffix>
 								<!-- a number: that many things wait on the user. A blue dot: the factory has work in progress here -->
-								<span v-if="!f.archived && f.needs?.length" class="ml-2 mr-2.5 text-sm tabular-nums text-ink-gray-5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`">{{ f.needs.length }}</span>
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
 								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The factory is working here" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
@@ -53,7 +53,7 @@
 						>
 							<template #suffix>
 								<!-- a number: that many things wait on the user. A blue dot: the factory has work in progress here -->
-								<span v-if="!f.archived && f.needs?.length" class="ml-2 mr-2.5 text-sm tabular-nums text-ink-gray-5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`">{{ f.needs.length }}</span>
+								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
 								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The factory is working here" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
@@ -75,7 +75,7 @@
 <script setup>
 import { computed, inject, ref } from "vue";
 import { useRoute } from "vue-router";
-import { Button, Dropdown, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection } from "frappe-ui";
+import { Badge, Button, Dropdown, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection } from "frappe-ui";
 
 import { cycleTheme, postJSON, themeInfo } from "../data.js";
 
