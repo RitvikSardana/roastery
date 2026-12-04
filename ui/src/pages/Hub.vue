@@ -140,7 +140,7 @@
 			<Skeleton v-for="n in 3" :key="n" class="h-44 rounded-5" />
 		</div>
 		<div v-else-if="!features.length" class="flex flex-col items-center gap-2 rounded-5 border border-dashed border-outline-gray-2 px-6 py-14 text-center">
-			<span class="lucide-factory size-6 text-ink-gray-4" aria-hidden="true" />
+			<RoasteryMark class="size-6 text-ink-gray-4" />
 			<div class="text-base font-medium text-ink-gray-8">No features yet</div>
 			<p class="max-w-sm text-sm text-ink-gray-5">
 				Run <code class="rounded-2 bg-surface-gray-2 px-1">/ritvik-factory</code> in any repo. Its board shows up here, from every project on this machine.
@@ -250,6 +250,7 @@ import { computed, inject, ref } from "vue";
 import { Badge, BottomSheet, Button, Dialog, ErrorMessage, PageHeader, PageHeaderMobile, PageHeaderTitle, Progress, Select, Skeleton, TabButtons } from "frappe-ui";
 
 import NewFeatureDialog from "../components/NewFeatureDialog.vue";
+import RoasteryMark from "../components/RoasteryMark.vue";
 import { NEED_KIND, PR_STATE, STATE_THEME, ago, author, cycleTheme, drawerOpen, elapsed, isMobile, mdLine, pace, prLabel, themeInfo, tone, who } from "../data.js";
 
 const hub = inject("hub"); // App.vue polls the hub once for this page, the sidebar and the tab title

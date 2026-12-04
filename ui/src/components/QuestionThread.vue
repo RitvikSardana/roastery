@@ -19,7 +19,7 @@
 
 			<div ref="scroller" class="panel-content flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
 				<div class="flex items-start gap-2 border-b border-outline-gray-1 pb-4">
-					<span class="lucide-factory mt-0.5 size-4 flex-none text-ink-gray-5" aria-hidden="true" />
+					<RoasteryMark class="mt-0.5 size-4 flex-none text-ink-gray-5" />
 					<div class="flex min-w-0 flex-col gap-2">
 						<div class="prose prose-v3 max-w-none text-base font-medium text-ink-gray-9 [&_p]:my-0" v-html="md(question.q)" />
 						<ol v-if="question.options?.length" class="flex flex-col gap-1 text-sm text-ink-gray-7">
@@ -82,6 +82,7 @@
 
 <script setup>
 import { useNudge } from "../nudge.js";
+import RoasteryMark from "./RoasteryMark.vue";
 import { compactingLine } from "../data.js";
 const compactLine = compactingLine();
 // one per thread, so it doesn't flip on every poll

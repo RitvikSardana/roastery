@@ -5,7 +5,7 @@
 			<SidebarHeader v-if="!drawer" title="Roastery" :subtitle="subtitle">
 				<template #prefix>
 					<span class="grid size-full place-items-center rounded-4 bg-surface-gray-9 text-ink-base">
-						<span class="lucide-factory size-4" aria-hidden="true" />
+						<RoasteryMark class="size-5" />
 					</span>
 				</template>
 			</SidebarHeader>
@@ -75,6 +75,7 @@
 <script setup>
 import { computed, inject, ref } from "vue";
 import { useRoute } from "vue-router";
+import RoasteryMark from "./RoasteryMark.vue";
 import { Badge, Button, Dropdown, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection } from "frappe-ui";
 
 import { cycleTheme, postJSON, themeInfo } from "../data.js";

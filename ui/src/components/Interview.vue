@@ -3,7 +3,7 @@
 	<ol class="flex flex-col gap-6" aria-label="Planning questions">
 		<li v-for="q in shown" :key="q.qid" class="flex flex-col gap-3">
 			<div class="flex items-start gap-2">
-				<span class="lucide-factory mt-0.5 size-4 flex-none text-ink-gray-5" aria-hidden="true" />
+				<RoasteryMark class="mt-0.5 size-4 flex-none text-ink-gray-5" />
 				<div class="flex min-w-0 flex-col gap-2">
 					<div class="flex flex-wrap items-center gap-2">
 						<div class="prose prose-v3 max-w-none text-base font-medium text-ink-gray-9 [&_p]:my-0" v-html="md(q.question)" />
@@ -128,6 +128,7 @@ import { Badge, Button, LoadingIndicator, Textarea, toast } from "frappe-ui";
 
 import { useAttachments } from "../attachments.js";
 import { ago, md, post } from "../data.js";
+import RoasteryMark from "./RoasteryMark.vue";
 import SharePlan from "./SharePlan.vue";
 
 const props = defineProps({ fid: { type: String, required: true }, interview: { type: Array, required: true }, started: { type: Object, default: null }, live: { type: Boolean, default: true }, brief: { type: Boolean, default: true }, planShared: { type: Boolean, default: false } });
