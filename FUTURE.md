@@ -14,7 +14,7 @@ Three layers. The skill is the product; the board and the VM serve it.
 
 ## 1. Make the board the front door (next)
 
-Today a feature starts from a terminal (`/ritvik-factory build …`) and the board only shows it.
+Today a feature starts from a terminal (`/roastery build …`) and the board only shows it.
 Next: a "New feature" box on the board that starts the factory on the VM, so a feature can be
 started, watched, commented on and reviewed from the board alone (laptop or phone), no terminal.
 
@@ -26,7 +26,7 @@ Open decisions:
 - **Repo.** Private repo on my GitHub, the frappe org, or public.
 
 First step either way: put the factory in git. It is not in any repo today; it only exists in
-`~/.claude/skills/ritvik-factory` on the Mac and on the VM.
+`~/.claude/skills/roastery` on the Mac and on the VM.
 
 What the docs say (code.claude.com/docs/en/plugins, checked 7 Nov 2026):
 - One repo can be both the plugin and its marketplace: `.claude-plugin/plugin.json` +
@@ -39,8 +39,7 @@ What the docs say (code.claude.com/docs/en/plugins, checked 7 Nov 2026):
 - Script paths in SKILL.md: use `${CLAUDE_SKILL_DIR}` / `${CLAUDE_PLUGIN_ROOT}` (substituted in the markdown).
 - Updates reach teammates only when `version` in plugin.json changes (or omit it to track commits);
   they run `/plugin update`.
-- Personal bits to make generic: the `ritvik-factory` name and `~/.ritvik-factory` hub dir, the VM
-  alias `ritvik-dev` in `scripts/factory`, iTerm in `board.py` (tmux fallback exists).
+- Personal bits to make generic: iTerm in `board.py` (tmux fallback exists), the "Run in VM terminal" button.
 
 Not a platform (accounts, hosting, billing) unless people outside the team ask for it.
 

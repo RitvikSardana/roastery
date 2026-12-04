@@ -1,0 +1,75 @@
+#!/bin/sh
+# roastery: run the Roastery hub (board.py serve) on :8766. Linked from ~/.local/bin/roastery.
+#   roastery start     start it if it isn't running, then open it in the browser
+#   roastery stop      stop it
+#   roastery restart   stop + start, e.g. after board.py changes ("reset" works too)
+#   roastery build     rebuild the board UI (ui/dist), which the running hub serves as-is
+#   roastery claude    Claude in Roastery's own folder, to improve it (tmux on the VM: rerun to reattach)
+#   roastery preflight check a bench before agents work on it (scripts/preflight.py; --help for its flags)
+# FACTORY_PORT picks another port.
+# With ROASTERY_VM set to an ssh host, `roastery` on a Mac runs it on that machine (forward the port yourself)
+# and `roastery-local` (a symlink to this script) runs it on the Mac.
+set -e
+VM="${ROASTERY_VM:-}"
+if [ -n "$VM" ] && [ "$(uname)" = Darwin ] && [ "$(basename "$0")" != roastery-local ]; then
+	[ "$1" = claude ] && exec ssh -t "$VM" "~/.local/bin/roastery claude"  # interactive, so not through the call below
+	ssh -o BatchMode=yes -o ConnectTimeout=10 "$VM" "FACTORY_PORT=${FACTORY_PORT:-8766} ~/.local/bin/roastery $*"
+	if [ "$1" = start ]; then
+		curl -sf -o /dev/null "http://127.0.0.1:${FACTORY_PORT:-8766}/api/hub" \
+			|| { echo "Started on $VM, but port ${FACTORY_PORT:-8766} isn't forwarded from it." >&2; exit 1; }
+		open "http://127.0.0.1:${FACTORY_PORT:-8766}/"
+	fi
+	exit
+fi
+[ "$(basename "$0")" = roastery-local ] && : "${FACTORY_PORT:=8767}"  # the VM tunnel holds 8766
+SKILL="$HOME/.claude/skills/roastery"
+PORT="${FACTORY_PORT:-8766}"
+URL="http://127.0.0.1:$PORT/"
+LOG="$HOME/.roastery/hub.log"
+up() { curl -sf -o /dev/null "${URL}api/hub"; }
+
+build() { (cd "$SKILL/ui" && yarn install && yarn build); }
+
+start() {
+	[ -f "$SKILL/ui/dist/index.html" ] || { echo "Building the board UI first..."; build; }
+	if up; then
+		echo "Roastery hub already running: $URL"
+	else
+		mkdir -p "$(dirname "$LOG")"
+		nohup python3 "$SKILL/scripts/board.py" serve --port "$PORT" >>"$LOG" 2>&1 &
+		for _ in 1 2 3 4 5 6 7 8 9 10; do up && break; sleep 0.5; done
+		up || { echo "The hub didn't start; see $LOG" >&2; exit 1; }
+		echo "Roastery hub: $URL (log: $LOG)"
+	fi
+}
+
+# only the hub's own process on this port: anything else listening there is left alone
+stop() {
+	pids=""
+	for pid in $(lsof -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do
+		ps -o command= -p "$pid" | grep -q "board.py serve" && pids="$pids $pid"
+	done
+	if [ -z "$pids" ]; then
+		echo "Roastery hub isn't running on :$PORT"
+		return
+	fi
+	kill $pids
+	for _ in 1 2 3 4 5 6 7 8 9 10; do up || break; sleep 0.3; done
+	echo "Roastery hub stopped"
+}
+
+case "$1" in
+	start) start && { [ "$(uname)" = Darwin ] && open "$URL" || true; } ;;
+	stop) stop ;;
+	restart | reset) stop && start ;;
+	build) build && echo "Built. Reload $URL to see it." ;;
+	preflight) shift; exec python3 "$SKILL/scripts/preflight.py" "$@" ;;
+	claude)
+		cd "$SKILL"  # its CLAUDE.md gives the session Roastery's map and rules
+		[ "$(uname)" = Darwin ] && exec claude
+		tmux has-session -t roastery-claude 2>/dev/null \
+			|| tmux new-session -d -s roastery-claude -c "$SKILL" "PATH=$HOME/.local/bin:\$PATH exec claude"
+		[ -n "$TMUX" ] && exec tmux switch-client -t roastery-claude  # already inside tmux: switch, don't nest
+		exec tmux attach -t roastery-claude ;;
+	*) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac

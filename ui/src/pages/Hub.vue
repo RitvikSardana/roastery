@@ -143,7 +143,7 @@
 			<RoasteryMark class="size-6 text-ink-gray-4" />
 			<div class="text-base font-medium text-ink-gray-8">No features yet</div>
 			<p class="max-w-sm text-sm text-ink-gray-5">
-				Run <code class="rounded-2 bg-surface-gray-2 px-1">/ritvik-factory</code> in any repo. Its board shows up here, from every project on this machine.
+				Run <code class="rounded-2 bg-surface-gray-2 px-1">/roastery</code> in any repo. Its board shows up here, from every project on this machine.
 			</p>
 		</div>
 		<div v-else-if="!groups.length" class="py-10 text-center text-sm text-ink-gray-5">Nothing matches this filter.</div>

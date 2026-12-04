@@ -30,7 +30,7 @@ import sys
 import time
 from datetime import datetime
 
-HOME = os.path.expanduser("~/.ritvik-factory/previews")
+HOME = os.path.expanduser("~/.roastery/previews")
 MAX_RUNNING = 3
 FIRST_PORT = 8100
 SLOTS = ("apps", "apps-b")  # the two copies of the app's code, see up()

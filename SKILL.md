@@ -1,9 +1,9 @@
 ---
-name: ritvik-factory
-description: Ritvik's software factory. Builds a feature (or a whole app) with many parallel agents through build → independent review lenses (code, UI) → fix loops → related test run → completeness critic, tracked on a live Kanban board where every agent adds one tag to its card. Use when the user says "/ritvik-factory", "use the factory", "build this with the factory", "software factory", or asks for a feature built with parallel agents and review loops.
+name: roastery
+description: Roastery, a software factory. Builds a feature (or a whole app) with many parallel agents through build → independent review lenses (code, UI) → fix loops → related test run → completeness critic, tracked on a live Kanban board where every agent adds one tag to its card. Use when the user says "/roastery", "use the roastery", "use the factory", "build this with the factory", "software factory", or asks for a feature built with parallel agents and review loops.
 ---
 
-# ritvik-factory
+# roastery
 
 You are the orchestrator. Agents do the building, reviewing, fixing and testing in a Workflow. You scope the work,
 keep the board, run the tests related to the feature (CI runs the full suites on the PR), and report. Invoking this skill is the user's opt-in to run the Workflow tool.
@@ -16,7 +16,7 @@ Files in this skill:
 - `scripts/board.py` is the Kanban CLI and server (stdlib only).
   - Commands: `init`, `card`, `status`, `start`, `tag`, `shot`, `move`, `comment`, `comments`, `reply`, `link`,
     `show`, `hub`, `watch`, `ask`, `serve`, `rule`, `note`, `components`.
-  - Every board registers in one hub for the whole machine (`~/.ritvik-factory/hub.json`), so a single `serve`
+  - Every board registers in one hub for the whole machine (`~/.roastery/hub.json`), so a single `serve`
     shows every feature of every project. On start, `serve` also scans `~` for `<repo>/.factory` boards made before
     the hub existed.
   - `serve` takes the page's comments and moves through POST, accepting JSON from the same origin only.
@@ -27,7 +27,7 @@ Files in this skill:
   moves the card to Feedback, so the watcher fires as for a card-panel comment. The published Artifact can't reach the board.
 - `assets/factory-workflow.js` is the workflow template: build, review lenses, fix loop, then integrate, architect
   and critic in parallel. Don't read it: its args are in §4.
-- `scripts/preflight.py` (`factory preflight`) checks a bench, and with `--watch` is the bench watchdog.
+- `scripts/preflight.py` (`roastery preflight`) checks a bench, and with `--watch` is the bench watchdog.
 
 ## 1. Scope (inline, before any agent)
 
@@ -42,7 +42,7 @@ Files in this skill:
    - **Preflight: make the bench work before any agent does.** Run it right after the board exists, while the user
      answers questions, and again just before the Workflow call (hours can pass in between). A broken bench costs
      every agent 20 minutes of workarounds and leaves e2e blocked, so it's never "good enough to start". Run
-     `factory preflight --bench <bench> --app <app> --site <test site> --site <e2e site> --url <desk base url> --url
+     `roastery preflight --bench <bench> --app <app> --site <test site> --site <e2e site> --url <desk base url> --url
      <portal base url> --fix --migrate` (the URLs the e2e command uses). It starts the bench when it's down, migrates
      the sites in parallel and checks redis, workers, branches against CI, disk, Playwright, the skills agents load
      and the gh rules, in one status. Then run one backend test and one e2e spec yourself. Also check:
@@ -160,7 +160,7 @@ Its `apps` are the ones the user picked; any in `install` aren't on this bench y
 then `bench --site <site> install-app <app>` on this bench's dev sites. Say in one line what you installed where.
 
 ```bash
-cli() { python3 ~/.claude/skills/ritvik-factory/scripts/board.py "$@"; }   # zsh won't word-split "$CLI"
+cli() { python3 ~/.claude/skills/roastery/scripts/board.py "$@"; }   # zsh won't word-split "$CLI"
 B=<project>/.factory/<feature-slug>          # one folder per feature; a project can run several at once
 cli init --board $B --feature "<feature name>"   # safe on an existing board; keeps its cards
 cli card --board $B --id <id> --title "<title>" --spec-file ctx.md --level light   # per card; level: light|full
@@ -180,9 +180,9 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
   that list. Before opening or updating a PR, when files outside its plan changed, say why in one line in its chat.
 
 - **One server for everything.** If `curl -s 127.0.0.1:8766/api/hub` answers, a hub is already running: reuse it.
-  Otherwise run `factory start` (`scripts/factory`, linked into `~/.local/bin`): it starts the hub detached, so it
+  Otherwise run `roastery start` (`scripts/roastery`, linked into `~/.local/bin`): it starts the hub detached, so it
   outlives this session, builds `ui/dist` first if it's missing, and opens the board in the browser. The user also
-  has `factory stop`, `factory restart` (after board.py changes) and `factory build` (after ui/ changes).
+  has `roastery stop`, `roastery restart` (after board.py changes) and `roastery build` (after ui/ changes).
 - Give the user `http://127.0.0.1:8766/` (every feature on the machine, grouped by project, with live status,
   agents working and what needs them) and `http://127.0.0.1:8766/f/<fid>` for this board. The columns are
   Backlog (scoped, waiting), Building (a builder is on it), Review (code and UI lenses), Feedback (the
@@ -520,14 +520,14 @@ These came from real failures. Include every one that applies to the project:
      always one round and light: don't pass `rounds` or `level` to make it bigger, and don't put the existing
      suites in a card's spec (Testing runs the tests around the change).
    - `board` is this feature's folder (`<project>/.factory/<feature-slug>`).
-   - `cli` is `python3 /Users/.../.claude/skills/ritvik-factory/scripts/board.py` (absolute path; the template
+   - `cli` is `python3 /Users/.../.claude/skills/roastery/scripts/board.py` (absolute path; the template
      finds `artifacts.py` next to it).
    - **Several features at once:** one board and one Workflow per feature, each with its own scriptPath copy.
      Keep features off each other's files, or run them one after another.
    - `goal` quotes the user's own words. It also feeds the AUTHORIZATION line, without which agents have refused
      work after seeing unrelated chat.
 4. While it runs:
-   - Run the bench watchdog in the background: `factory preflight --bench <bench> --url <desk url> --url <portal
+   - Run the bench watchdog in the background: `roastery preflight --bench <bench> --url <desk url> --url <portal
      url> --watch 60 --fix`. It returns only when the bench went down (and restarts it): then re-run it, and give
      the cards tagged `blocked: bench, …` a feedback run once the Workflow ends.
    - **Never SendMessage a running workflow agent.** A reply spawns a duplicate that edits the same files.
@@ -585,7 +585,7 @@ ran the tests around the change and moved the card to Done or Blocked. So this s
      open `preview.py login --name …` in a browser and each changed screen once: no error toast, no 500s.
    - Never seed a preview or run tests against it: tests run only on the bench's test sites (`tests`,
      `e2e.localhost`), and the preview shows no test data. Add data to a preview only when the user asks for it,
-     with `bench --site <name>.localhost execute` run from `~/.ritvik-factory/previews/<name>/sites` with
+     with `bench --site <name>.localhost execute` run from `~/.roastery/previews/<name>/sites` with
      `PYTHONPATH` set to the worktree, or through the UI. Test users only, never real people's data.
    - When the PR merges or closes: `preview.py drop --name …`.
 8. `cli status --board $B --state done --text "<one line>"` (or `failed`). The agents' local commits (§4) are the only commits before Create PRs; push nothing until then. Then report to the user:

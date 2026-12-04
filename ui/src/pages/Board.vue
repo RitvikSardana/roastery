@@ -442,7 +442,7 @@ const startCmd = computed(() => {
 	const apps = d.apps || (d.app ? [d.app] : []);
 	const install = d.install?.length ? `; install ${d.install.join(", ")} on this bench first` : "";
 	const ask = `${d.feature}${apps.length ? ` (app${apps.length > 1 ? "s" : ""}: ${apps.join(", ")}${install})` : ""}`.replace(/["\\$`]/g, "");
-	return `cd "${data.value.project}" && claude "/ritvik-factory ${ask}"`;
+	return `cd "${data.value.project}" && claude "/roastery ${ask}"`;
 });
 async function copyStart() {
 	try {

@@ -148,7 +148,7 @@ def fid_of(root):
 
 
 def test_session_script():
-	assert board.session_script("/a b", "it's /ritvik-factory X") == "#!/bin/zsh -il\ncd '/a b' && exec claude 'it'\"'\"'s /ritvik-factory X'\n"
+	assert board.session_script("/a b", "it's /roastery X") == "#!/bin/zsh -il\ncd '/a b' && exec claude 'it'\"'\"'s /roastery X'\n"
 	assert board.session_script("/p", "go on", SID) == f"#!/bin/zsh -il\ncd /p && exec claude --resume {SID} 'go on'\n"
 
 
@@ -240,7 +240,7 @@ def test_revive_without_a_session_id_starts_fresh():
 		status, out = post(base, fid, "revive", {})
 		assert status == 200, out
 	script = open(os.path.join(root, "start.sh")).read()
-	assert "--resume" not in script and "/ritvik-factory The session on the board at" in script and "RESUME.md" in script, script
+	assert "--resume" not in script and "/roastery The session on the board at" in script and "RESUME.md" in script, script
 	with board.board(root, write=False) as data:
 		assert "dispatched" not in data["cards"][0]["comments"][0]  # the new session's watcher reports it again
 
@@ -312,7 +312,7 @@ def test_pr_chat_starts_and_resumes_its_own_session():
 		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": False}
 		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "Rebase it"})[0] == 200
 		text = open(script).read()
-		assert "exec claude '/ritvik-factory You are the session for one pull request, pr1 (One), on the board at" in text and f"board.py watch --board {root} --pr pr1" in text and "--resume" not in text, text
+		assert "exec claude '/roastery You are the session for one pull request, pr1 (One), on the board at" in text and f"board.py watch --board {root} --pr pr1" in text and "--resume" not in text, text
 		with board.board(root, write=False) as data:
 			assert data["prs"][0]["started"]["pane"] == "%99" and "chat_session" not in data and "started" not in data
 		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "And retitle it"})[0] == 200

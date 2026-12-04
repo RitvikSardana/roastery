@@ -1,5 +1,5 @@
 export const meta = {
-  name: 'ritvik-factory',
+  name: 'roastery',
   description: 'Software factory: build each card (or address the user\'s board comments), review it through independent lenses, fix, loop, then run the related tests and a completeness critic',
   phases: [
     { title: 'Build', detail: 'one builder per card, or one comment-fixer per card in feedback mode (a fast-lane card: one agent does it all)' },
