@@ -18,9 +18,7 @@
 			<template v-if="data">
 				<Badge :label="data.state || 'planning'" :theme="STATE_THEME[data.state || 'planning']" class="flex-none capitalize" />
 				<span v-if="context" class="flex-none cursor-default whitespace-nowrap text-sm" :class="context.cls" :title="context.tip">{{ context.text }}</span>
-				<button v-if="folder" type="button" class="flex min-w-0 items-center gap-1.5 rounded-3 px-1.5 py-0.5 text-sm text-ink-gray-5 transition-colors hover:bg-surface-gray-2 hover:text-ink-gray-8 focus-visible:ring-2 focus-visible:ring-outline-gray-3" :title="`${data.board}\nClick to copy`" @click="copyFolder">
-					<span class="lucide-folder size-3.5 flex-none" aria-hidden="true" /><span class="truncate font-mono text-xs">{{ folder }}</span>
-				</button>
+				<Button v-if="data.board" icon="lucide-folder" variant="ghost" size="sm" label="Copy the board folder path" :tooltip="data.board" class="flex-none" @click="copyFolder" />
 				<span v-if="working.length" class="flex flex-none items-center gap-1.5 whitespace-nowrap text-sm text-ink-gray-6">
 					<span class="factory-pulse size-1.5 rounded-full bg-surface-blue-6" aria-hidden="true" />{{ working.length }} running
 				</span>
@@ -57,9 +55,7 @@
 				<!-- a phone's header has no room for it -->
 				<span v-if="isMobile && context" class="flex-none text-sm" :class="context.cls" :title="context.tip">{{ context.text }}</span>
 				<template v-if="isMobile">
-				<button v-if="folder" type="button" class="flex min-w-0 items-center gap-1.5 rounded-3 px-1.5 py-0.5 text-sm text-ink-gray-5 transition-colors hover:bg-surface-gray-2 hover:text-ink-gray-8 focus-visible:ring-2 focus-visible:ring-outline-gray-3" :title="`${data.board}\nClick to copy`" @click="copyFolder">
-					<span class="lucide-folder size-3.5 flex-none" aria-hidden="true" /><span class="truncate font-mono text-xs">{{ folder }}</span>
-				</button>
+				<Button v-if="data.board" icon="lucide-folder" variant="ghost" size="sm" label="Copy the board folder path" :tooltip="data.board" class="flex-none" @click="copyFolder" />
 				</template>
 				<!-- what the session is doing right now (its latest command), while it's busy: else the board's last status -->
 				<span v-if="data.now" class="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-gray-7 max-sm:basis-full" role="status" :title="data.now.text">
@@ -304,8 +300,7 @@ const data = computed(() => poll.data.value);
 // the browser tab names the feature, so several boards open side by side tell apart
 watchEffect(() => (pageTitle.value = data.value?.feature ? `${data.value.feature} · Factory` : "Factory"));
 onUnmounted(() => (pageTitle.value = "Factory"));
-// the folder the board's files are in, with the home folder as ~; a click copies the full path
-const folder = computed(() => data.value?.board?.replace(/^\/(Users|home)\/[^/]+/, "~"));
+// the folder the board's files are in: the icon's tooltip shows it, a click copies it
 const copyFolder = () => navigator.clipboard.writeText(data.value.board).then(() => toast.success("Folder path copied"), () => toast.error("Could not copy the path"));
 // how full the session's context is; no percentage, the limit differs by model
 const context = computed(() => {
