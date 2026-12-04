@@ -100,6 +100,16 @@
 					</div>
 				</div>
 			</div>
+			<!-- Claude Code could not reach the model (a usage limit, a lost connection, an expired login): the session waits -->
+			<div v-if="errorOn" class="flex-none border-b border-outline-gray-2 px-4 py-3 sm:px-6" role="alert">
+				<div class="mx-auto flex max-w-2xl flex-col gap-1">
+					<div class="flex items-center gap-1.5 text-xs font-medium text-ink-amber-7">
+						<span class="lucide-circle-pause size-3.5" aria-hidden="true" />{{ errorOn.name }} stopped
+					</div>
+					<p class="break-words text-sm text-ink-gray-8">{{ errorOn.error.text }}</p>
+					<p class="text-sm text-ink-gray-5">{{ errorOn.error.login ? "Log in again in its terminal, then send it a message." : "The board tells it to carry on every few minutes, so it continues by itself once this is over." }}</p>
+				</div>
+			</div>
 			<!-- the session died (a reboot, a closed terminal) with work still waiting: one click brings it back -->
 			<div v-if="stoppedOn" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
 				<div class="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-3 rounded-4 bg-surface-gray-2 px-4 py-3">
@@ -467,10 +477,11 @@ async function permit(allow) {
 // a session that stopped with work waiting; the notice goes away once the resumed one is live
 // every session here: the board's, then each chat that has its own. The strips at the top show one at a time
 const sessions = computed(() => [
-	{ name: "The roastery's session on this board", asks: "The roastery", body: {}, permit: data.value.permit, stopped: data.value.stopped },
+	{ name: "The roastery's session on this board", asks: "The roastery", body: {}, permit: data.value.permit, stopped: data.value.stopped, error: data.value.error },
 	...prs.value.filter((p) => p.session).map((p) => ({ name: `The session of ${prLabel(p)}`, asks: `The session of ${prLabel(p)}`, body: { pr: p.key }, ...p.session })),
 ]);
 const permitOn = computed(() => sessions.value.find((s) => s.permit));
+const errorOn = computed(() => sessions.value.find((s) => s.error));
 const stoppedOn = computed(() => sessions.value.find((s) => s.stopped));
 const reviving = ref(false);
 const reviveError = ref("");

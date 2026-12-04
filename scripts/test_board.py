@@ -386,6 +386,20 @@ def test_synced_state():
 	assert board.synced_state(merged, ("open", "x")) is None and board.synced_state(draft, None) is None
 
 
+def test_session_error_and_retry():
+	line = lambda **kw: json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": kw.pop("text", "ok")}]}, **kw})
+	limit = line(text="Limit reached, resets 3pm", isApiErrorMessage=True, error="rate_limit")
+	idle = {"status": "idle"}
+	assert board.session_error((idle, "", [line(), limit, "not json"])) == {"text": "Limit reached, resets 3pm", "login": False}
+	assert board.session_error((idle, "", [limit, line(isSidechain=True, isApiErrorMessage=True), line()])) is None  # it worked again
+	assert board.session_error(({"status": "busy"}, "", [limit])) is None and board.session_error(None) is None
+	assert board.session_error((idle, "", [line(isApiErrorMessage=True, error="authentication_failed")]))["login"]
+	board.RETRIES.clear()
+	due = lambda t, failed=True: board.retry_due("k", failed, t)
+	assert [due(0), due(599), due(600), due(601), due(1800), due(1801)] == [False, False, True, False, True, False]
+	assert not due(9999, failed=False) and "k" not in board.RETRIES
+
+
 def test_mid_turn():
 	chat = [{"by": "user", "at": "2026-12-04T12:01:43+05:30"}, {"by": "factory", "at": "2026-12-04T12:01:58+05:30"}]
 	began = board.parse("2026-12-04T12:01:45+05:30").timestamp() * 1000

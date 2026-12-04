@@ -1264,6 +1264,64 @@ def session_tail(root, who=None):
 		return None
 
 
+def session_error(tail):
+	"""What ended the session's last turn when Claude Code could not reach the model: a usage limit, a lost connection,
+	an expired login. {"text": Claude Code's own line, "login": only /login fixes it}, or None once the session works again."""
+	if not tail or tail[0].get("status") != "idle":
+		return None
+	for line in reversed(tail[2]):
+		try:
+			entry = json.loads(line)
+		except ValueError:
+			continue
+		if not isinstance(entry, dict) or entry.get("isSidechain") or entry.get("type") not in ("assistant", "user"):
+			continue
+		if not entry.get("isApiErrorMessage"):
+			return None
+		content = (entry.get("message") or {}).get("content") or []
+		text = " ".join(b.get("text", "") for b in content if isinstance(b, dict)).strip()
+		return {"text": text or "Claude Code could not reach the model", "login": entry.get("error") == "authentication_failed"}
+	return None
+
+
+RETRIES = {}  # (board, who) -> (tries, time of the next one): a failed turn is retried after 10, 20, 40, then every 60 minutes
+
+
+def retry_due(key, failed, now_):
+	"""Whether to tell a session whose turn failed to carry on now. Forgets the session once it works again."""
+	if not failed:
+		RETRIES.pop(key, None)
+		return False
+	tries, at = RETRIES.get(key, (0, now_ + 600))
+	if now_ < at:
+		RETRIES.setdefault(key, (tries, at))
+		return False
+	RETRIES[key] = (tries + 1, now_ + min(600 * 2 ** (tries + 1), 3600))
+	return True
+
+
+def retry_failed():
+	"""A session stopped by a usage limit or a lost connection carries on by itself once that is over: the hub tells
+	it to, and a try that fails again costs nothing. An expired login is left to the user."""
+	while True:
+		time.sleep(60)
+		try:
+			for row in hub_rows():
+				root = row["board"]
+				with board(root, write=False) as data:
+					whos = [None] + [f"pr-{p['key']}" for p in data.get("prs", []) if p.get("started")]
+					whos = [w for w in whos if live(root, data, w)]
+				for who in whos:
+					err = session_error(session_tail(root, who))
+					if retry_due((root, who), err and not err["login"], time.time()):
+						pane = pane_of(root, who)
+						subprocess.run(["tmux", "send-keys", "-t", pane, "-l", "The last turn stopped on an error from Claude Code, not from your work. Carry on from where you stopped."])
+						time.sleep(0.3)
+						subprocess.run(["tmux", "send-keys", "-t", pane, "Enter"])
+		except Exception as e:  # never take the hub down over a retry
+			print(f"retry: {e}", flush=True)
+
+
 _compactions = {}  # transcript path -> (bytes read, boundaries seen): each call reads only what was added
 
 
@@ -1368,7 +1426,7 @@ def session_state(root, data, who):
 	if live(root, data, who):
 		turn = mid_turn(chat.get("chat"), session_status(root, who))
 		working = turn or any(m.get("open") and m.get("dispatched") for m in chat.get("chat", []))
-		state = {"live": True, "stopped": False, "turn": turn, "idle": session_idle(root, who), "compacting": session_compacting(root, who), "permit": session_permit(root, who), "step": session_step(root, chat_since(data, who), who=who) if working else None}
+		state = {"live": True, "stopped": False, "turn": turn, "idle": session_idle(root, who), "error": session_error(session_tail(root, who)), "compacting": session_compacting(root, who), "permit": session_permit(root, who), "step": session_step(root, chat_since(data, who), who=who) if working else None}
 	else:
 		state = {"live": False, "stopped": stopped(root, data, who, alive=False)}
 	SESSION_STATES[(root, who)] = (time.time(), state)
@@ -1549,7 +1607,7 @@ class Handler(BaseHTTPRequestHandler):
 					for p in data.get("prs", []):
 						p["session"] = session_state(root, data, f"pr-{p['key']}")
 					doing = session_step(root, tail=tail)
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "error": session_error(tail), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/pr-chat", path)
 			if m:
 				q = parse_qs(urlparse(self.path).query)
@@ -2446,6 +2504,7 @@ def run(a):
 		threading.Thread(target=scan, args=(os.environ.get("FACTORY_SCAN", "~"),), daemon=True).start()
 		threading.Thread(target=refresh_previews, daemon=True).start()
 		threading.Thread(target=sync_prs, daemon=True).start()
+		threading.Thread(target=retry_failed, daemon=True).start()
 		ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
 
 
