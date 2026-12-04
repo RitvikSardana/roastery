@@ -87,8 +87,6 @@
 				<div v-for="g in prGroups" :key="g.f.fid" class="overflow-hidden rounded-5 border border-outline-gray-1 bg-surface-base">
 					<router-link :to="`/f/${g.f.fid}`" class="flex items-center gap-2 px-4 py-2.5 transition-colors hover:bg-surface-gray-1 focus-visible:bg-surface-gray-1 focus-visible:outline-none">
 						<span class="min-w-0 truncate text-base font-medium text-ink-gray-9">{{ g.f.feature }}</span>
-						<Badge v-if="needsYou(g.f)" label="Needs you" theme="amber" size="sm" class="flex-none" />
-						<Badge v-else :label="g.f.state" :theme="STATE_THEME[g.f.state]" size="sm" class="flex-none capitalize" />
 						<span class="ml-auto flex-none text-sm text-ink-gray-5">{{ g.summary }}</span>
 						<span class="lucide-chevron-right size-4 flex-none text-ink-gray-4" aria-hidden="true" />
 					</router-link>
@@ -102,7 +100,7 @@
 								<span class="w-20 flex-none text-right text-sm tabular-nums text-ink-gray-5 max-sm:hidden">{{ ago(p.at) }}</span>
 							</div>
 							<!-- the note only when the PR waits on the user: then it says what to do -->
-							<p v-if="p.state === 'needs-you' && p.note" class="line-clamp-2 text-sm text-ink-amber-7">{{ p.note }}</p>
+							<p v-if="p.state === 'needs-you' && p.note" class="line-clamp-2 text-sm text-ink-gray-5">{{ p.note }}</p>
 							<router-link :to="{ path: `/f/${g.f.fid}`, query: { pr: p.key } }" :aria-label="`${prLabel(p)}: open its chat and PR loop`" class="absolute inset-0 focus-visible:outline-none" />
 						</li>
 					</ul>
@@ -125,7 +123,7 @@
 								<span class="w-20 flex-none text-right text-sm tabular-nums text-ink-gray-5 max-sm:hidden">{{ ago(p.at) }}</span>
 							</div>
 							<!-- the note only when the PR waits on the user: then it says what to do -->
-							<p v-if="p.state === 'needs-you' && p.note" class="line-clamp-2 text-sm text-ink-amber-7">{{ p.note }}</p>
+							<p v-if="p.state === 'needs-you' && p.note" class="line-clamp-2 text-sm text-ink-gray-5">{{ p.note }}</p>
 							<router-link :to="{ path: `/f/${g.f.fid}`, query: { pr: p.key } }" :aria-label="`${prLabel(p)}: open its chat and PR loop`" class="absolute inset-0 focus-visible:outline-none" />
 						</li>
 						</ul>
