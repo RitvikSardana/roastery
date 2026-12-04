@@ -1337,6 +1337,16 @@ def session_step(root, since=None, tail=None, who=None):
 	return {**steps[-1], "steps": steps}
 
 
+def mid_turn(chat, status):
+	"""The session replied in this chat and is still in that same turn: an "I'm on it" reply closed the message, but
+	the work goes on. `status` is its Claude Code status file; statusUpdatedAt is when it last became busy."""
+	last = chat[-1] if chat else None
+	try:
+		return bool(last and last.get("by") == "factory" and status and status.get("status") == "busy" and status["statusUpdatedAt"] / 1000 <= parse(last["at"]).timestamp())
+	except (KeyError, TypeError, ValueError):
+		return False
+
+
 SESSION_STATES = {}  # (board, who) -> (when, state)
 
 
@@ -1350,8 +1360,9 @@ def session_state(root, data, who):
 	if time.time() - at < 2:
 		return state
 	if live(root, data, who):
-		working = any(m.get("open") and m.get("dispatched") for m in chat.get("chat", []))
-		state = {"live": True, "stopped": False, "idle": session_idle(root, who), "compacting": session_compacting(root, who), "permit": session_permit(root, who), "step": session_step(root, chat_since(data, who), who=who) if working else None}
+		turn = mid_turn(chat.get("chat"), session_status(root, who))
+		working = turn or any(m.get("open") and m.get("dispatched") for m in chat.get("chat", []))
+		state = {"live": True, "stopped": False, "turn": turn, "idle": session_idle(root, who), "compacting": session_compacting(root, who), "permit": session_permit(root, who), "step": session_step(root, chat_since(data, who), who=who) if working else None}
 	else:
 		state = {"live": False, "stopped": stopped(root, data, who, alive=False)}
 	SESSION_STATES[(root, who)] = (time.time(), state)
@@ -1363,8 +1374,8 @@ def chat_since(data, who=None):
 	behind it), or the factory's later "ready to try" reply to it: its steps are listed from there."""
 	chats = [p.get("chat", []) for p in chats_for(data, who)]
 	ats = [parse(m["at"]) for c in chats for m in c if m.get("open") and m.get("by") == "user"]
-	if not ats:
-		return None
+	if not ats:  # nothing open: a reply sent mid-turn (see mid_turn), and the steps since it
+		return max([parse(c[-1]["at"]) for c in chats if c and c[-1].get("by") == "factory"], default=None)
 	start = min(ats)
 	return max([parse(m["at"]) for c in chats for m in c if m.get("by") == "factory" and parse(m["at"]) > start], default=start)
 
@@ -1526,12 +1537,13 @@ class Handler(BaseHTTPRequestHandler):
 						c["working"] = [w | pace(root, w) for w in c.get("working", [])]
 					for p in data.get("prs", []):
 						p["loop"], p["review"] = loop_status(p), review_of(p)
-					working = any(c.get("open") and c.get("dispatched") for p in chats_for(data) for c in p.get("chat", []))
+					tail = session_tail(root) or ()  # one transcript read for the step, the Now line and the context
+					turn = mid_turn((data.get("master") or {}).get("chat"), tail and tail[0])
+					working = turn or any(c.get("open") and c.get("dispatched") for p in chats_for(data) for c in p.get("chat", []))
 					for p in data.get("prs", []):
 						p["session"] = session_state(root, data, f"pr-{p['key']}")
-					tail = session_tail(root) or ()  # one transcript read for the step, the Now line and the context
 					doing = session_step(root, tail=tail)
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/pr-chat", path)
 			if m:
 				q = parse_qs(urlparse(self.path).query)

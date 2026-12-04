@@ -386,6 +386,15 @@ def test_synced_state():
 	assert board.synced_state(merged, ("open", "x")) is None and board.synced_state(draft, None) is None
 
 
+def test_mid_turn():
+	chat = [{"by": "user", "at": "2026-12-04T12:01:43+05:30"}, {"by": "factory", "at": "2026-12-04T12:01:58+05:30"}]
+	began = board.parse("2026-12-04T12:01:45+05:30").timestamp() * 1000
+	assert board.mid_turn(chat, {"status": "busy", "statusUpdatedAt": began})
+	assert not board.mid_turn(chat, {"status": "idle", "statusUpdatedAt": began})
+	assert not board.mid_turn(chat, {"status": "busy", "statusUpdatedAt": began + 600000})  # a later turn: something else
+	assert not board.mid_turn(chat[:1], {"status": "busy", "statusUpdatedAt": began}) and not board.mid_turn(chat, None)
+
+
 def test_answered():
 	chat = [{"by": "user", "open": True, "dispatched": True}, {"by": "factory"}, {"by": "user", "open": True, "dispatched": True}, {"by": "user", "open": True}]
 	assert board.answered(chat) == [chat[0]]

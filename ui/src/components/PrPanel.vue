@@ -178,7 +178,7 @@
 							</ol>
 						</li>
 						<!-- an open message: the factory's reply is coming -->
-						<li v-if="pending" class="flex items-center gap-3" role="status">
+						<li v-if="pending || working" class="flex items-center gap-3" role="status">
 							<span class="grid size-6 flex-none place-items-center rounded-full bg-surface-gray-2" aria-hidden="true"><LoadingIndicator class="size-3.5" /></span>
 							<span class="min-w-0 flex-1 text-base text-ink-gray-5">{{ status }}</span>
 							<Button v-if="sess.stopped" label="Resume session" size="sm" variant="solid" :loading="reviving" @click="revive" />
@@ -274,11 +274,12 @@ const props = defineProps({
 	idle: { type: Boolean, default: false }, // the session is up but nothing waits on the board: Nudge wakes it
 	compacting: { type: Boolean, default: false }, // the session is compacting its context, quiet for a minute or two
 	permit: { type: Boolean, default: false }, // the session waits on a permission prompt, answered at the top of the board
+	turn: { type: Boolean, default: false }, // the session replied here and is still in that turn (mid_turn in board.py)
 	master: { type: Boolean, default: false }, // `pr` is a master: a chat with its own session and no PR, so no Activity tab
 });
 const emit = defineEmits(["close", "open-card", "open-pr", "changed"]);
 // the session that answers this chat: the PR's own when it has one (pr.session, from session_state in board.py), else the board's
-const sess = computed(() => props.pr.session || { step: props.step, idle: props.idle, compacting: props.compacting, permit: props.permit });
+const sess = computed(() => props.pr.session || { step: props.step, turn: props.turn, idle: props.idle, compacting: props.compacting, permit: props.permit });
 const kind = props.master ? "master" : "pr"; // the routes are pr-chat and master-chat, pr-stop and master-stop
 const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"), () => (props.pr.session ? { [kind]: props.pr.key } : {}));
 
@@ -419,7 +420,8 @@ function onEnter(e) {
 }
 const pending = computed(() => props.pr.chat?.findLast((m) => m.open));
 // the session takes open messages one at a time: one it has picked up means it's working, the rest wait behind it
-const working = computed(() => props.pr.chat?.some((m) => m.open && m.dispatched));
+// a quick "I'm on it" reply closes the message while the work goes on: `turn` keeps the status line up until it ends
+const working = computed(() => !!sess.value.turn || props.pr.chat?.some((m) => m.open && m.dispatched));
 const queued = computed(() => props.pr.chat?.filter((m) => m.open && !m.dispatched).length || 0);
 // finished steps (all but the current one), repeats folded into ×n, each with how long it took
 const done = computed(() => {
