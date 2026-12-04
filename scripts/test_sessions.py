@@ -39,7 +39,7 @@ class Tmux:
 		out = ""
 		if cmd[0] == "tmux" and "new-session" in cmd:
 			self.panes.add("%99")
-			out = "%99\n"
+			out = "%99 9\n"
 		elif cmd[0] == "tmux" and "#{start_time}" in cmd:
 			out = f"{self.since}\n"
 		elif cmd[0] == "tmux" and "#{pane_id}" in cmd and "-t" in cmd:
@@ -301,6 +301,15 @@ def test_tell_reaches_the_board_session_once():
 	assert out[0]["pr_update"]["key"] == "pr1" and out[0]["updates"] == ["The API is now get_tags(app)"], out
 	with board.board(root, write=False) as data:
 		assert not any(s.get("tell") and not s.get("dispatched") for s in data["prs"][0]["log"])
+
+
+def test_run_opens_a_terminal_with_the_command():
+	root = two_prs("run")
+	fid = fid_of(root)
+	with server() as base, tmux():
+		assert post(base, fid, "run", {"key": "pr1", "cid": "m1", "n": 0}) == (200, {"attach": "tmux attach -t 9"})
+		assert open(os.path.join(root, "run-pr1.sh")).read().endswith(f"board.py run --fid {fid} --key pr1 --cid m1 --n 0\n")
+		assert post(base, fid, "run", {"key": "pr1; rm -rf ~", "cid": "m1", "n": 0})[0] == 400
 
 
 def test_pr_chat_starts_and_resumes_its_own_session():

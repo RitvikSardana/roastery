@@ -64,6 +64,11 @@ Or press **New** on the board, pick the project and describe the feature there.
 `FACTORY_PORT` picks another port. To run the board on another machine from a Mac, set `ROASTERY_VM` to its ssh
 host and forward the port yourself.
 
+When a session needs you to run a command yourself, its chat message gets a **Run in terminal** button. The board
+opens a terminal on its own machine with the command typed: iTerm or Terminal on a Mac, a tmux session elsewhere
+(the board shows the `tmux attach` command). If the board runs on another machine and you have a helper app that
+opens a terminal there from a link, set `ROASTERY_TERMINAL_URL` to that link.
+
 ## Where things live
 
 | Path | What it is |
@@ -79,5 +84,4 @@ host and forward the port yourself.
 
 ## Status
 
-This is a personal tool that I use every day and change often. Expect rough edges outside a Frappe bench: the
-"Run in VM terminal" button in a pull request chat needs a helper app that is not in this repository.
+This is a personal tool that I use every day and change often. Expect rough edges outside a Frappe bench.

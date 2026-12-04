@@ -316,7 +316,7 @@ spinner, so a chat fix takes minutes, not twenty:
   ticked (`checklists`, no `messages`), and his next message carries `checklists` with each step's `done`; a
   message starting "Step 3:" is him stuck on step 3.
 - A command only the user can run (auto mode blocked it, or it needs their password) goes in its own fenced block
-  starting with `! `. The chat puts a **Run in VM terminal** button under it, and the result comes back as a chat
+  starting with `! `. The chat puts a **Run in terminal** button under it, and the result comes back as a chat
   message, so carry on from that.
 
 A fix that changes

@@ -151,16 +151,16 @@
 									<div v-if="m.options?.length && m === pr.chat.at(-1)" class="mt-3 flex flex-wrap gap-2">
 										<Button v-for="o in m.options" :key="o" :label="o" variant="subtle" :loading="sending" @click="send(o)" />
 									</div>
-									<div v-if="runLinks(m).length" class="mt-2 flex flex-wrap gap-2">
+									<div v-if="runs(m).length" class="mt-2 flex flex-wrap gap-2">
 										<Button
-											v-for="(href, i) in runLinks(m)"
-											:key="href"
-											:label="runLinks(m).length > 1 ? `Run command ${i + 1} in VM terminal` : 'Run in VM terminal'"
+											v-for="n in runs(m)"
+											:key="n"
+											:label="`${runs(m).length > 1 ? `Run command ${n + 1}` : 'Run'} in ${runUrl ? 'VM terminal' : 'terminal'}`"
 											icon-left="lucide-square-terminal"
 											size="sm"
 											variant="subtle"
-											title="Opens a terminal on the VM with this command typed; Enter runs it"
-											@click="openRun(href)"
+											title="Opens a terminal with this command typed; Enter runs it"
+											@click="run(m, n)"
 										/>
 									</div>
 								</div>
@@ -270,6 +270,7 @@ const props = defineProps({
 	pr: { type: Object, required: true },
 	allCards: { type: Array, required: true },
 	fid: { type: String, required: true },
+	runUrl: { type: String, default: "" },
 	step: { type: Object, default: null }, // the session's current tool call, from session_step in board.py
 	idle: { type: Boolean, default: false }, // the session is up but nothing waits on the board: Nudge wakes it
 	compacting: { type: Boolean, default: false }, // the session is compacting its context, quiet for a minute or two
@@ -316,12 +317,25 @@ const away = ref(false);
 // at the bottom (within a line or two): only then do new messages pull the chat down
 const atBottom = ref(true);
 // Each `! command` block in a factory reply (something the session can't run itself) gets a button under the reply:
-// the Mac opens a terminal on the VM with the command typed (board.py run), and the result comes back to this chat.
-const runLinks = (m) =>
+// a terminal opens with the command typed (board.py run), and the result comes back to this chat.
+const runs = (m) =>
 	props.master ? [] : [...md(m.text).matchAll(/<pre>([\s\S]*?)<\/pre>/g)]
 		.filter(([, inner]) => inner.replace(/<[^>]+>/g, "").startsWith("! "))
-		.map((_, n) => `factory-vm://run?${new URLSearchParams({ fid: props.fid, key: props.pr.key, cid: m.cid, n })}`);
-const openRun = (href) => (window.location.href = href);
+		.map((_, n) => n);
+// The hub opens the terminal on its own machine. With a run link set (ROASTERY_TERMINAL_URL), a helper app on the
+// user's laptop does it, for a hub on another machine.
+async function run(m, n) {
+	const q = { key: props.pr.key, cid: m.cid, n };
+	if (props.runUrl) return (window.location.href = `${props.runUrl}?${new URLSearchParams({ fid: props.fid, ...q })}`);
+	try {
+		const { attach } = await post(props.fid, "run", q);
+		if (!attach) return toast.success("A terminal opened with the command typed");
+		navigator.clipboard?.writeText(attach).catch(() => {});
+		toast.success(`The command waits in tmux. To see it, run: ${attach}`);
+	} catch (e) {
+		toast.error(e.message);
+	}
+}
 // a long chat arrives as its latest messages only: hundreds of them made opening and polling slow on a phone
 const { all: shownChat, hidden: hiddenCount, loading: loadingEarlier, earlier, put } = useChatHistory(
 	() => props.pr.chat,

@@ -894,19 +894,25 @@ def start_session(root, data, ask=None, resume=None, cwd=None, who=None):
 	with open(script, "w") as f:
 		f.write(session_script(cwd or project_of(root), ask or "/roastery " + feature, resume))
 	os.chmod(script, 0o755)
-	if sys.platform != "darwin":  # headless VM: run it in a detached tmux session (`tmux attach` to watch)
-		cmd = ["tmux", "new-session", "-d", "-P", "-F", "#{pane_id}", script]
+	return {"at": now(), **{k: v for k, v in open_terminal(script).items() if k != "tmux"}}
+
+
+def open_terminal(script):
+	"""Run a script in a terminal on this machine: iTerm or Terminal on a Mac, else a detached tmux session.
+	Returns the tmux pane and session name (`tmux attach -t <name>` shows it), or the error."""
+	if sys.platform != "darwin":  # no desktop to open a window on
+		cmd = ["tmux", "new-session", "-d", "-P", "-F", "#{pane_id} #{session_name}", script]
 	elif os.path.isdir("/Applications/iTerm.app"):
 		path = script.replace("\\", "\\\\").replace('"', '\\"')
 		cmd = ["osascript", "-e", f'tell application "iTerm" to create window with default profile command "{path}"', "-e", 'tell application "iTerm" to activate']
 	else:
 		cmd = ["open", "-a", "Terminal", script]
 	try:
-		out = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=20).stdout.strip()
-		return {"at": now(), **({"pane": out} if out.startswith("%") else {})}
+		out = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=20).stdout.split()
+		return {"pane": out[0], "tmux": out[1]} if len(out) == 2 and out[0].startswith("%") else {}
 	except (OSError, subprocess.SubprocessError) as e:
 		err = getattr(e, "stderr", "") or ""
-		return {"at": now(), "error": (err.decode() if isinstance(err, bytes) else err).strip() or str(e)}
+		return {"error": (err.decode() if isinstance(err, bytes) else err).strip() or str(e)}
 
 
 def my_pane():
@@ -1543,7 +1549,7 @@ class Handler(BaseHTTPRequestHandler):
 					for p in data.get("prs", []):
 						p["session"] = session_state(root, data, f"pr-{p['key']}")
 					doing = session_step(root, tail=tail)
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/pr-chat", path)
 			if m:
 				q = parse_qs(urlparse(self.path).query)
@@ -1605,7 +1611,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"rules": rules_for()})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -1620,6 +1626,16 @@ class Handler(BaseHTTPRequestHandler):
 			if m.group(2) == "permit":  # the same: it answers the prompt in the session's pane
 				err = permit_session(root, bool(body.get("allow")), who_of(body))
 				return self.reply(409, {"error": err}) if err else self.reply(200, {"ok": True})
+			if m.group(2) == "run":  # a terminal on this machine with the chat's command typed (`run` below); the user's Enter runs it
+				key, cid, n = str(body.get("key") or ""), str(body.get("cid") or ""), body.get("n")
+				if not (re.fullmatch(r"[A-Za-z0-9_.-]+", key) and re.fullmatch(r"m[0-9]+", cid) and isinstance(n, int)):
+					return self.reply(400, {"error": "bad request"})
+				script = os.path.join(root, f"run-{key}.sh")
+				with open(script, "w") as f:
+					f.write(f"#!/bin/zsh -il\nexec python3 {shlex.quote(os.path.abspath(__file__))} run --fid {m.group(1)} --key {key} --cid {cid} --n {n}\n")
+				os.chmod(script, 0o755)
+				out = open_terminal(script)
+				return self.reply(500, out) if out.get("error") else self.reply(200, {"attach": f"tmux attach -t {out['tmux']}"} if out.get("tmux") else {})
 			with board(root) as data:
 				if m.group(2) == "note":  # the Decisions dialog: add, remove, or move one to the other list
 					change_note(data, str(body.get("action", "")), body.get("id"), body.get("kind"), body.get("text"), by="user")
@@ -2139,7 +2155,7 @@ def run(a):
 				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say, "at": now(), **({"options": a.options} if a.options else {})})
 			touch(data)
 	elif a.cmd == "run":
-		# The board's "Run in VM terminal" button (the Mac opens a terminal here with this): the nth `! command` of a
+		# The board's "Run in terminal" button (the hub, or a helper on the user's laptop, opens a terminal with this): the nth `! command` of a
 		# factory chat message, typed at a prompt for the user to run, edit or cancel. The command comes from the board,
 		# never from the link, and nothing runs without the user's Enter. Its exit code and last lines go back to the chat.
 		if not (a.fid and re.fullmatch(r"[a-z0-9-]+", a.fid) and a.key and a.cid and (a.n or "0").isdigit()):
@@ -2153,7 +2169,7 @@ def run(a):
 			sys.exit("That command isn't in the chat any more.")
 		import readline
 		readline.set_startup_hook(lambda: readline.insert_text(cmds[n]))
-		print(f"From the roastery's message on {pr.get('title') or a.key}. Enter runs it here on the VM; edit it first, or Ctrl+C to cancel.")
+		print(f"From the roastery's message on {pr.get('title') or a.key}. Enter runs it here; edit it first, or Ctrl+C to cancel.")
 		try:
 			cmd = input("$ ").strip()
 		except (KeyboardInterrupt, EOFError):
@@ -2171,7 +2187,7 @@ def run(a):
 		except OSError:
 			lines = []
 		tail = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", "\n".join(lines)).strip()[-3000:]
-		text = f"I ran it in the VM terminal. It {'finished' if rc == 0 else f'failed (exit {rc})'}:\n````\n{cmd}\n````" + (f"\nLast lines:\n````\n{tail}\n````" if tail else "")
+		text = f"I ran it in the terminal. It {'finished' if rc == 0 else f'failed (exit {rc})'}:\n````\n{cmd}\n````" + (f"\nLast lines:\n````\n{tail}\n````" if tail else "")
 		import urllib.request
 		req = urllib.request.Request(f"http://127.0.0.1:8766/api/f/{a.fid}/pr-chat", data=json.dumps({"key": a.key, "text": text}).encode(), headers={"Content-Type": "application/json"}, method="POST")
 		try:
