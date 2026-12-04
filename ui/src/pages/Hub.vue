@@ -82,26 +82,56 @@
 					<Select v-model="prAppFilter" :options="appOptions" aria-label="App" class="w-36" align="end" />
 				</div>
 			</div>
-			<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-				<!-- The whole card opens the PR loop (a stretched link); the title goes to GitHub -->
-				<li
-					v-for="p in shownPrs"
-					:key="p.f.fid + p.key"
-					class="relative flex flex-col gap-2 rounded-5 border border-outline-gray-1 bg-surface-base p-4 transition-colors focus-within:ring-2 focus-within:ring-outline-gray-3 hover:border-outline-gray-3"
-				>
-					<div class="flex items-start justify-between gap-2">
-						<a v-if="p.url" :href="p.url" target="_blank" rel="noreferrer noopener" class="relative z-10 line-clamp-2 min-w-0 text-base font-medium text-ink-gray-9 hover:underline focus-visible:outline-none">{{ prLabel(p) }}</a>
-						<span v-else class="line-clamp-2 min-w-0 text-base font-medium text-ink-gray-7">{{ prLabel(p) }}</span>
-						<Badge :label="PR_STATE[p.state]?.label || p.state" :theme="PR_STATE[p.state]?.theme" class="flex-none" />
-					</div>
-					<PrDots :pr="p" />
-					<p v-if="p.note" class="line-clamp-2 text-sm text-ink-gray-5" :title="p.note">{{ p.note }}</p>
-					<div class="mt-auto flex items-center justify-between gap-2 pt-1 text-sm text-ink-gray-5">
-						<router-link :to="{ path: `/f/${p.f.fid}`, query: { pr: p.key } }" :aria-label="`${prLabel(p)}: show the PR loop`" class="min-w-0 truncate text-ink-gray-7 after:absolute after:inset-0 focus-visible:outline-none">{{ prApp(p) }} · {{ p.f.feature }}</router-link>
-						<span class="flex-none">{{ ago(p.at) }}</span>
-					</div>
-				</li>
-			</ul>
+			<!-- One block per feature: PRs still in play as rows, finished ones folded into one line -->
+			<div class="flex flex-col gap-3">
+				<div v-for="g in prGroups" :key="g.f.fid" class="overflow-hidden rounded-5 border border-outline-gray-1 bg-surface-base">
+					<router-link :to="`/f/${g.f.fid}`" class="flex items-center gap-2 px-4 py-2.5 transition-colors hover:bg-surface-gray-1 focus-visible:bg-surface-gray-1 focus-visible:outline-none">
+						<span class="min-w-0 truncate text-base font-medium text-ink-gray-9">{{ g.f.feature }}</span>
+						<Badge v-if="needsYou(g.f)" label="Needs you" theme="amber" size="sm" class="flex-none" />
+						<Badge v-else :label="g.f.state" :theme="STATE_THEME[g.f.state]" size="sm" class="flex-none capitalize" />
+						<span class="ml-auto flex-none text-sm text-ink-gray-5">{{ g.summary }}</span>
+						<span class="lucide-chevron-right size-4 flex-none text-ink-gray-4" aria-hidden="true" />
+					</router-link>
+					<ul v-if="g.open.length" class="divide-y divide-outline-gray-1 border-t border-outline-gray-1">
+						<li v-for="p in g.open" :key="p.key" class="relative flex flex-col gap-0.5 px-4 py-2 transition-colors focus-within:bg-surface-gray-1 hover:bg-surface-gray-1">
+							<div class="flex items-center gap-2">
+								<a v-if="p.url" :href="p.url" target="_blank" rel="noreferrer noopener" class="relative z-10 min-w-0 truncate text-base text-ink-gray-8 hover:underline focus-visible:outline-none" :title="prLabel(p)">{{ prLabel(p) }}</a>
+								<span v-else class="min-w-0 truncate text-base text-ink-gray-6" :title="prLabel(p)">{{ prLabel(p) }}</span>
+								<span class="flex-none text-sm text-ink-gray-5 max-sm:hidden">{{ prApp(p) }}</span>
+								<Badge :label="PR_STATE[p.state]?.label || p.state" :theme="PR_STATE[p.state]?.theme" size="sm" class="ml-auto flex-none" />
+								<span class="w-20 flex-none text-right text-sm tabular-nums text-ink-gray-5 max-sm:hidden">{{ ago(p.at) }}</span>
+							</div>
+							<!-- the note only when the PR waits on the user: then it says what to do -->
+							<p v-if="p.state === 'needs-you' && p.note" class="line-clamp-2 text-sm text-ink-amber-7">{{ p.note }}</p>
+							<router-link :to="{ path: `/f/${g.f.fid}`, query: { pr: p.key } }" :aria-label="`${prLabel(p)}: open its chat and PR loop`" class="absolute inset-0 focus-visible:outline-none" />
+						</li>
+					</ul>
+					<template v-if="g.done.length">
+						<button
+							type="button"
+							class="flex w-full items-center gap-1.5 border-t border-outline-gray-1 px-4 py-2 text-left text-sm text-ink-gray-5 transition-colors hover:bg-surface-gray-1 hover:text-ink-gray-8 focus-visible:bg-surface-gray-1 focus-visible:outline-none"
+							:aria-expanded="showDone(g)"
+							@click="doneOpen[g.f.fid] = !showDone(g)"
+						>
+							<span :class="showDone(g) ? 'lucide-chevron-down' : 'lucide-chevron-right'" class="size-3.5" aria-hidden="true" />{{ g.doneLabel }}
+						</button>
+						<ul v-if="showDone(g)" class="divide-y divide-outline-gray-1 border-t border-outline-gray-1">
+						<li v-for="p in g.done" :key="p.key" class="relative flex flex-col gap-0.5 px-4 py-2 transition-colors focus-within:bg-surface-gray-1 hover:bg-surface-gray-1">
+							<div class="flex items-center gap-2">
+								<a v-if="p.url" :href="p.url" target="_blank" rel="noreferrer noopener" class="relative z-10 min-w-0 truncate text-base text-ink-gray-8 hover:underline focus-visible:outline-none" :title="prLabel(p)">{{ prLabel(p) }}</a>
+								<span v-else class="min-w-0 truncate text-base text-ink-gray-6" :title="prLabel(p)">{{ prLabel(p) }}</span>
+								<span class="flex-none text-sm text-ink-gray-5 max-sm:hidden">{{ prApp(p) }}</span>
+								<Badge :label="PR_STATE[p.state]?.label || p.state" :theme="PR_STATE[p.state]?.theme" size="sm" class="ml-auto flex-none" />
+								<span class="w-20 flex-none text-right text-sm tabular-nums text-ink-gray-5 max-sm:hidden">{{ ago(p.at) }}</span>
+							</div>
+							<!-- the note only when the PR waits on the user: then it says what to do -->
+							<p v-if="p.state === 'needs-you' && p.note" class="line-clamp-2 text-sm text-ink-amber-7">{{ p.note }}</p>
+							<router-link :to="{ path: `/f/${g.f.fid}`, query: { pr: p.key } }" :aria-label="`${prLabel(p)}: open its chat and PR loop`" class="absolute inset-0 focus-visible:outline-none" />
+						</li>
+						</ul>
+					</template>
+				</div>
+			</div>
 			<p v-if="!shownPrs.length" class="py-6 text-center text-sm text-ink-gray-5">No pull requests match these filters.</p>
 		</section>
 
@@ -222,7 +252,6 @@ import { computed, inject, ref } from "vue";
 import { Badge, BottomSheet, Button, Dialog, ErrorMessage, PageHeader, PageHeaderMobile, PageHeaderTitle, Progress, Select, Skeleton, TabButtons } from "frappe-ui";
 
 import NewFeatureDialog from "../components/NewFeatureDialog.vue";
-import PrDots from "../components/PrDots.vue";
 import { NEED_KIND, PR_STATE, STATE_THEME, ago, author, cycleTheme, drawerOpen, elapsed, isMobile, mdLine, pace, prLabel, themeInfo, tone, who } from "../data.js";
 
 const hub = inject("hub"); // App.vue polls the hub once for this page, the sidebar and the tab title
@@ -268,6 +297,25 @@ const appOptions = computed(() => [{ label: "All apps", value: "all" }, ...[...n
 const shownPrs = computed(() =>
 	allPrs.value.filter((p) => (prStatus.value === "all" || prBucket(p) === prStatus.value) && (prAppFilter.value === "all" || prApp(p) === prAppFilter.value)),
 );
+// The same PRs by feature: what needs the user first, then running features, then the rest; newest inside
+const count = (prs) =>
+	Object.entries(BUCKETS)
+		.map(([b, label]) => [prs.filter((p) => prBucket(p) === b).length, label.toLowerCase()])
+		.filter(([n]) => n)
+		.map(([n, label]) => `${n} ${label}`)
+		.join(" · ");
+const isDone = (p) => ["merged", "closed"].includes(p.state);
+const prGroups = computed(() => {
+	const by = new Map();
+	for (const p of shownPrs.value) by.set(p.f.fid, [...(by.get(p.f.fid) || []), p]);
+	const rank = (g) => (needsYou(g.f) || g.open.some((p) => p.state === "needs-you") ? 0 : ["running", "working"].includes(g.f.state) ? 1 : g.open.length ? 2 : 3);
+	return [...by.values()]
+		.map((prs) => ({ f: prs[0].f, open: prs.filter((p) => !isDone(p)), done: prs.filter(isDone), summary: count(prs), doneLabel: count(prs.filter(isDone)), at: prs[0].at || "" }))
+		.sort((a, b) => rank(a) - rank(b) || b.at.localeCompare(a.at));
+});
+const doneOpen = ref({}); // fid -> the finished PRs of that feature are unfolded
+// a filter on Merged or Closed asks for exactly those rows: show them unfolded
+const showDone = (g) => doneOpen.value[g.f.fid] ?? ["merged", "closed"].includes(prStatus.value);
 const drill = ref(null); // the label of the PR tile whose list is open
 
 const matches = (f) =>
