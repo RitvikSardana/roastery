@@ -967,6 +967,20 @@ def mark_watching(root, pane, session, who=None):
 			f.write(session)
 
 
+def watcher_turn(root, who=None, claim=False):
+	"""One watcher for each chat. Two would each take a message the other never reports: the newest claims the chat
+	(`claim`), and an older one learns here that it lost it. True while this process is the chat's watcher."""
+	path = mark(root, who, "watchpid")
+	if claim:
+		with open(path, "w") as f:
+			f.write(str(os.getpid()))
+	try:
+		with open(path) as f:
+			return f.read() == str(os.getpid())
+	except OSError:
+		return True
+
+
 def pr_name(pr):
 	"""How a PR is named to the user: its number when it has one."""
 	return f"{pr.get('repo') or 'PR'}#{pr['number']}" if pr.get("number") else f"the PR {pr.get('title') or pr['key']}"
@@ -2432,7 +2446,12 @@ def run(a):
 					raise LookupError(f"no PR {a.pr!r} on this board")
 		code = os.path.getmtime(__file__)
 		pane, session = my_pane(), my_session()
+		if a.board:
+			watcher_turn(a.board, who, claim=True)
 		while True:
+			if a.board and not watcher_turn(a.board, who):
+				print("A newer watcher took over this chat, so this one stopped. Do not start another.")
+				return
 			# a watcher runs for hours: when board.py changes under it, restart on the new code so new events reach the session
 			if os.path.getmtime(__file__) != code:
 				os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), *sys.argv[1:]])

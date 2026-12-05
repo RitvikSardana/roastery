@@ -228,7 +228,9 @@ The session compacts often and loses what the user said in chat, so both live on
 ### Comment loop (keep it running for the whole session)
 
 1. Start the watcher in the background:
-   `board.py watch --board $B` (with run_in_background), or `watch --all` when you run several features. It exits,
+   `board.py watch --board $B` (with run_in_background), or `watch --all` when you run several features. Only ever
+   with run_in_background: never with `&`, `nohup` or its output sent to a file, or its report reaches nobody. A new
+   watcher takes over from an older one on the same chat, so never `pkill` one. It exits,
    printing JSON, as soon as the user leaves a comment, and marks those comments as dispatched so each one is
    reported once. Comments carry `images` (absolute paths) and an optional `pin` on a screenshot. It also fires
    once for each card an agent tagged `blocked:` that no question asks the user about yet (`{"blocked": {...}}`).

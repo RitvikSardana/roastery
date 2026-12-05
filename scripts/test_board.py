@@ -329,6 +329,21 @@ def test_loop_status():
 	assert b.loop_status({"state": "looping"}, at) is None
 
 
+def test_one_watcher_for_each_chat():
+	import time
+	root = new_board("onewatcher")
+	out = io.StringIO()
+	with contextlib.redirect_stdout(out):
+		t = threading.Thread(target=board.main, args=(["watch", "--board", root, "--interval", "1"],), daemon=True)
+		t.start()
+		time.sleep(0.5)
+		assert t.is_alive() and board.watcher_turn(root)
+		with open(board.mark(root, None, "watchpid"), "w") as f:
+			f.write("1")  # a newer watcher claimed the chat
+		t.join(5)
+	assert not t.is_alive() and "newer watcher" in out.getvalue(), out.getvalue()
+
+
 def test_review():
 	root = new_board("review")
 	pr = lambda *a: b.main(["pr", "--board", root, "--key", "main", *a])
