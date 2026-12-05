@@ -143,9 +143,10 @@ def run_checks(a, bench, config):
 
 	# skills the agents load: a broken symlink makes every Skill call fail, and agents carry on without it
 	for name in a.skill:
-		found = os.path.isfile(os.path.expanduser(f"~/.claude/skills/{name}/SKILL.md")) or glob.glob(os.path.expanduser(f"~/.claude/plugins/cache/*/*/*/skills/{name.split(':')[-1]}/SKILL.md"))
-		target = os.path.realpath(os.path.expanduser(f"~/.claude/skills/{name}"))
-		report("ok" if found else "FAIL", "skill", f"{name} " + ("found" if found else f"missing (~/.claude/skills/{name} -> {target}); copy it onto this machine"))
+		# "plugin:skill" is a plugin's skill (an installed plugin, or one cloned into ~/.claude/skills); else a personal skill
+		plugin, _, skill = name.rpartition(":")
+		found = any(glob.glob(os.path.expanduser(p)) for p in ([f"~/.claude/plugins/cache/*/{plugin}/*/skills/{skill}/SKILL.md", f"~/.claude/skills/{plugin}/skills/{skill}/SKILL.md"] if plugin else [f"~/.claude/skills/{name}/SKILL.md"]))
+		report("ok" if found else "FAIL", "skill", f"{name} " + ("found" if found else f"missing; install the `{plugin}` plugin (the roastery-frappe preset brings the Frappe ones)" if plugin else f"missing (~/.claude/skills/{name}); copy it onto this machine"))
 
 	# PR previews copy a site's database with sudo mysql
 	ok = subprocess.run(["sudo", "-n", "mysql", "-e", "select 1"], capture_output=True).returncode == 0
@@ -178,12 +179,12 @@ def main():
 	p.add_argument("--app")
 	p.add_argument("--site", action="append", default=[])
 	p.add_argument("--url", action="append", default=[], help="desk and portal base URLs the e2e specs use")
-	p.add_argument("--skill", action="append", default=None, help="skills the agents load (default: frappe-dev, frappe-ui, ankush-review)")
+	p.add_argument("--skill", action="append", default=None, help="skills the agents load (default: the Frappe skills of the roastery-frappe preset, and ponytail-review)")
 	p.add_argument("--fix", action="store_true")
 	p.add_argument("--migrate", action="store_true")
 	p.add_argument("--watch", type=int, metavar="SECS")
 	a = p.parse_args()
-	a.skill = a.skill if a.skill is not None else ["frappe-dev", "frappe-ui", "ankush-review", "ponytail:ponytail-review"]
+	a.skill = a.skill if a.skill is not None else ["frappe-skills:frappe-app-dev", "frappe-ui:frappe-ui", "frappe-skills:frappe-code-review", "ponytail:ponytail-review"]
 	bench = os.path.realpath(os.path.expanduser(a.bench))
 	config = json.load(open(os.path.join(bench, "sites", "common_site_config.json")))
 

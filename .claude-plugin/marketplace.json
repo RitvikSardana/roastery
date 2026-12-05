@@ -14,6 +14,34 @@
 			"description": "A software factory for Claude Code: plan a feature on a Kanban board, build it with parallel agents, review, fix, and open the pull requests.",
 			"source": "./",
 			"category": "development"
+		},
+		{
+			"name": "roastery-frappe",
+			"description": "Roastery for Frappe apps: Roastery plus the Frappe skills its agents load.",
+			"source": "./plugins/roastery-frappe",
+			"category": "development"
+		},
+		{
+			"name": "frappe-skills",
+			"description": "Frappe's skills (github.com/frappe/skills): app development, code review and more.",
+			"source": {
+				"source": "github",
+				"repo": "frappe/skills"
+			},
+			"category": "development"
+		},
+		{
+			"name": "frappe-ui",
+			"description": "The frappe-ui skill (github.com/frappe/frappe-ui).",
+			"source": {
+				"source": "github",
+				"repo": "frappe/frappe-ui"
+			},
+			"strict": false,
+			"skills": [
+				"./skills/frappe-ui"
+			],
+			"category": "development"
 		}
 	]
 }

@@ -493,10 +493,12 @@ These came from real failures. Include every one that applies to the project:
   first build in an app and refreshes it after a build that adds a component (it keeps the "For" text). Name its
   path in `context`: builders look there first, and the UI lens flags a new component that duplicates one in it.
 - **Skills every agent loads** (with the Skill tool, before touching code):
-  - builders, fixers and the integrator: `frappe-dev`, plus `frappe-ui` on UI cards (the ponytail hook already runs
-    in every agent);
-  - the code lens: `ankush-review` and `ponytail:ponytail-review`;
-  - the UI lens: `frappe-ui`.
+  - builders, fixers and the integrator: `frappe-skills:frappe-app-dev`, plus `frappe-ui:frappe-ui` on UI cards (the ponytail hook
+    already runs in every agent);
+  - the code lens: `frappe-skills:frappe-code-review` and `ponytail:ponytail-review`;
+  - the UI lens: `frappe-ui:frappe-ui`.
+  These come with the `roastery-frappe` preset. If your skill list has none of them, the project is not set up for
+  Frappe: pass `skills: {build: [], ui: []}`, or tell the user to install the preset when it is a Frappe app.
   For a project that isn't Frappe, pass `skills: {build: [...], ui: [...]}` and `lenses` in the args.
 
 ## 4. Run

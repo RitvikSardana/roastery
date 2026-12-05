@@ -34,12 +34,12 @@ const AGENT = A.agentType ? { agentType: A.agentType } : {}
 const ROUNDS = A.feedback ? 1 : (A.rounds ?? 2)
 const SMALL = A.feedback && A.cards.length === 1
 // Skills each agent loads with the Skill tool before working. Builders, fixers and the integrator write code.
-const SKILLS = { build: ['frappe-dev'], ui: ['frappe-ui'], ...A.skills }
-const CODE_REVIEW = 'Code review: correctness, permissions and guest access, injection, SSRF, N+1 queries, error handling, races, against the ankush-review checklist. Also report over-engineering as ponytail-review finds it (what to delete and what replaces it), as medium at most.'
+const SKILLS = { build: ['frappe-skills:frappe-app-dev'], ui: ['frappe-ui:frappe-ui'], ...A.skills }
+const CODE_REVIEW = 'Code review: correctness, permissions and guest access, injection, SSRF, N+1 queries, error handling, races, against the frappe-code-review checklist. Also report over-engineering as ponytail-review finds it (what to delete and what replaces it), as medium at most.'
 const UI_REVIEW = (dark) => `UI/UX review. The coder's screenshots are on the card: the board start command lists each caption with its file. Read those first, and shoot only what they don't cover, from a scratch Playwright spec: every screen this card touches, in each state it can be in (default, empty, error, plus open/long text where they apply), at desktop 1440x900 and phone 390x844, ${dark ? 'in light, and in dark only when this card changes colours, tokens or theme-dependent styles' : 'light theme only'}. Only states that LOOK different: skip hover, focus and loading unless this card changes them. A screen that does not exist at a viewport (e.g. desktop-only settings at phone width) gets ONE shot saying so, not a set. Round 2 and later: re-shoot only the screens the fix changed, under the same captions, which replaces them. LOOK at every shot you take with Read, about 20 images at most in all. Check against the frappe-ui skill (its components, semantic tokens and patterns), keyboard use and copy. When the card says to match another product or screen, open both side by side and compare computed styles (getComputedStyle: border-radius, colours, spacing, font size), not only by eye. A new component in the diff that does what one in the app's component index (CONTEXT names the file) or frappe-ui already does is a medium issue: name the one to use.`
 const LENSES = A.lenses ?? [
   // On a full card the code lens is also the behaviour check: it tries what the coder's tests miss.
-  { key: 'code', skills: ['ankush-review', 'ponytail:ponytail-review'], lightPrompt: CODE_REVIEW,
+  { key: 'code', skills: ['frappe-skills:frappe-code-review', 'ponytail:ponytail-review'], lightPrompt: CODE_REVIEW,
     prompt: `${CODE_REVIEW} Then try the edge and abuse cases the coder's tests miss, on the test site or in a scratch test, and report only what you reproduced.` },
   { key: 'ui', ui: true, matrix: true, skills: SKILLS.ui, prompt: UI_REVIEW(true), lightPrompt: UI_REVIEW(false) },
 ]

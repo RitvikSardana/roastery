@@ -45,6 +45,13 @@ The first line adds the marketplace of [ponytail](https://github.com/DietrichGeb
 Roastery depends on. The second installs Roastery and ponytail with it. Restart Claude Code, and `/roastery:build`
 and `/roastery:pr-loop` are there.
 
+For Frappe apps, install the preset instead. It brings Roastery, ponytail and the Frappe skills in one step:
+
+```
+/plugin marketplace add DietrichGebert/ponytail
+/plugin install roastery-frappe --marketplace RitvikSardana/roastery
+```
+
 To work on Roastery itself, clone it into your skills folder instead. Claude Code loads a plugin from there in
 place, so your changes apply at the next session:
 
@@ -62,27 +69,25 @@ ln -s ~/.claude/skills/roastery/scripts/roastery ~/.local/bin/roastery
 
 ## Skills it uses
 
-Roastery's agents load other skills while they work. A skill is not a plugin, so Claude Code cannot install these
-for you: install the ones you want. Agents carry on without a skill that is missing.
+Roastery's agents load other skills while they work. All of them are plugins, so Claude Code installs them for you.
+Agents carry on without a skill that is missing.
 
-| Skill | Used by | Needed | Where it comes from |
+| Skill | Used by | Comes with | Source |
 |---|---|---|---|
-| `ponytail:ponytail-review` | The code reviewer | Installed with Roastery | The [ponytail](https://github.com/DietrichGebert/ponytail) plugin, a declared dependency |
-| `loop` | The pull request loop | Built into Claude Code | Nothing to install |
-| `frappe-dev` | Builders, on Frappe apps | For Frappe work | `frappe-app-dev` in [frappe/skills](https://github.com/frappe/skills) |
-| `ankush-review` | The code reviewer, on Frappe apps | For Frappe work | `frappe-code-review` in [frappe/skills](https://github.com/frappe/skills) |
-| `frappe-ui` | Builders and the UI reviewer, on UI cards | For frappe-ui work | `skills/frappe-ui` in [frappe/frappe-ui](https://github.com/frappe/frappe-ui) |
-| `grilling`, `domain-modeling` | Planning, when you ask to be grilled on a plan | Optional | [mattpocock/skills](https://github.com/mattpocock/skills) |
+| `ponytail:ponytail-review` | The code reviewer | `roastery` | The [ponytail](https://github.com/DietrichGebert/ponytail) plugin |
+| `loop` | The pull request loop | Claude Code | Built in |
+| `frappe-skills:frappe-app-dev` | Builders | `roastery-frappe` | [frappe/skills](https://github.com/frappe/skills) |
+| `frappe-skills:frappe-code-review` | The code reviewer | `roastery-frappe` | [frappe/skills](https://github.com/frappe/skills) |
+| `frappe-ui:frappe-ui` | Builders and the UI reviewer, on UI cards | `roastery-frappe` | [frappe/frappe-ui](https://github.com/frappe/frappe-ui) |
+| `grilling`, `domain-modeling` | Planning, when you ask to be grilled on a plan | Not included, optional | [mattpocock/skills](https://github.com/mattpocock/skills) |
 
-The Frappe skills, under the names Roastery expects:
+How the dependencies fit together:
 
-```sh
-git clone https://github.com/frappe/skills ~/.claude/frappe-skills
-ln -s ~/.claude/frappe-skills/skills/frappe-app-dev ~/.claude/skills/frappe-dev
-ln -s ~/.claude/frappe-skills/skills/frappe-code-review ~/.claude/skills/ankush-review
-git clone https://github.com/frappe/frappe-ui ~/.claude/frappe-ui
-ln -s ~/.claude/frappe-ui/skills/frappe-ui ~/.claude/skills/frappe-ui
-```
+- `roastery` depends on `ponytail`.
+- `roastery-frappe` depends on `roastery`, `frappe-skills` and `frappe-ui`. It has no code of its own.
+- `frappe-skills` and `frappe-ui` are Frappe's own repositories, listed as plugins in this marketplace. Claude Code
+  clones them from Frappe, so they update when Frappe updates them. `frappe-skills` brings all of Frappe's skills,
+  not only the two Roastery uses.
 
 `roastery preflight` reports any of these that are missing before agents start. Outside Frappe, pass your own
 skills to the workflow (its `skills` argument) or leave them out.
@@ -127,6 +132,7 @@ still runs the old version). With a clone, `git pull` and `roastery restart`.
 | Path | What it is |
 |---|---|
 | `.claude-plugin/` | The plugin and marketplace manifests |
+| `plugins/roastery-frappe/` | The Frappe preset: only its dependencies |
 | `skills/build/SKILL.md` | The instructions the Claude session follows (`/roastery:build`) |
 | `skills/pr-loop/SKILL.md` | The pull request loop (`/roastery:pr-loop`) |
 | `assets/factory-workflow.js` | The build, review and fix workflow the agents run |

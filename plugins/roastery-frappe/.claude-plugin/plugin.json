@@ -1,0 +1,14 @@
+{
+	"name": "roastery-frappe",
+	"description": "Roastery for Frappe apps: installs Roastery and the Frappe skills its agents load.",
+	"author": {
+		"name": "Ritvik Sardana",
+		"url": "https://github.com/RitvikSardana"
+	},
+	"license": "MIT",
+	"dependencies": [
+		"roastery",
+		"frappe-skills",
+		"frappe-ui"
+	]
+}
