@@ -88,3 +88,7 @@ opens a terminal there from a link, set `ROASTERY_TERMINAL_URL` to that link.
 ## Status
 
 This is a personal tool that I use every day and change often. Expect rough edges outside a Frappe bench.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
