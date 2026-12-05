@@ -1,0 +1,14 @@
+{
+	"name": "roastery",
+	"description": "A software factory for Claude Code: plan a feature on a Kanban board, build it with parallel agents, review, fix, and open the pull requests.",
+	"author": {
+		"name": "Ritvik Sardana",
+		"url": "https://github.com/RitvikSardana"
+	},
+	"homepage": "https://github.com/RitvikSardana/roastery",
+	"repository": "https://github.com/RitvikSardana/roastery",
+	"license": "MIT",
+	"dependencies": [
+		"ponytail@ponytail"
+	]
+}

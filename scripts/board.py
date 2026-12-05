@@ -887,12 +887,12 @@ def session_script(folder, ask, resume=None):
 
 
 def start_session(root, data, ask=None, resume=None, cwd=None, who=None):
-	"""Open a terminal running `claude "/roastery <feature>"` (or `ask`) in the board's project. `resume` is
+	"""Open a terminal running `claude "/roastery:build <feature>"` (or `ask`) in the board's project. `resume` is
 	the Claude session id to carry on, in the folder it ran in (`cwd`); `who` is the chat it is for (see mark)."""
 	feature = feature_ask(data)
 	script = os.path.join(root, f"start-{safe(who)}.sh" if who else "start.sh")  # one each: several may start at once
 	with open(script, "w") as f:
-		f.write(session_script(cwd or project_of(root), ask or "/roastery " + feature, resume))
+		f.write(session_script(cwd or project_of(root), ask or "/roastery:build " + feature, resume))
 	os.chmod(script, 0o755)
 	return {"at": now(), **{k: v for k, v in open_terminal(script).items() if k != "tmux"}}
 
@@ -1054,7 +1054,7 @@ def session_prompt(root, data, who=None):
 	if who:
 		pr = chat_of(data, who)
 		return (
-			f"/roastery You are the session for one pull request, {pr['key']} ({pr.get('title', '')}), on the board at {root}. This is not a new feature. "
+			f"/roastery:build You are the session for one pull request, {pr['key']} ({pr.get('title', '')}), on the board at {root}. This is not a new feature. "
 			f"Run `{watch_cmd(root, who)}` in the background and answer what it reports, as the skill's PR chat section says. "
 			f"Earlier messages of this chat are in {root}/board.json (prs, {pr['key']}, chat): read the last few first. "
 			"Other sessions work on this bench at the same time: use the PR's worktree and the bench locks as the skill says. "
@@ -1062,8 +1062,8 @@ def session_prompt(root, data, who=None):
 			f"`board.py pr --board {root} --key {pr['key']} --tell '<one line>'`: the board's session hears it."
 		)
 	if not data["cards"]:
-		return f"/roastery {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say."
-	return f"/roastery The session on the board at {root} stopped and the user resumed it from the board. This is not a new feature. Read {root}/RESUME.md if it exists, start its watcher in the background ({watch_cmd(root)}) and pick up what waits there, as the skill's comment loop says."
+		return f"/roastery:build {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say."
+	return f"/roastery:build The session on the board at {root} stopped and the user resumed it from the board. This is not a new feature. Read {root}/RESUME.md if it exists, start its watcher in the background ({watch_cmd(root)}) and pick up what waits there, as the skill's comment loop says."
 
 
 def revive(root, data, who=None):
@@ -1793,7 +1793,7 @@ class Handler(BaseHTTPRequestHandler):
 						if "a" not in q:  # a session waiting in `ask` gets this and reads the plan
 							q.update(a="See the shared plan (plan.md on the board).", answered=now())
 					if not watched(root):
-						data["started"] = start_session(root, data, f"/roastery {data.get('feature', '')}. The user shared their plan on the board at {root} ({root}/plan.md) (`cli ask --board {root}` prints the interview so far): follow the skill's plan steps, then wait for their go before building.")
+						data["started"] = start_session(root, data, f"/roastery:build {data.get('feature', '')}. The user shared their plan on the board at {root} ({root}/plan.md) (`cli ask --board {root}` prints the interview so far): follow the skill's plan steps, then wait for their go before building.")
 					touch(data)
 					return self.reply(200, {"plan": data["plan"], "started": data.get("started")})
 				if m.group(2) == "discuss":  # the user talks a question through; it stays open
@@ -1807,7 +1807,7 @@ class Handler(BaseHTTPRequestHandler):
 				if m.group(2) == "resume":  # every answer is in and no session is left to read them
 					if live(root, data):
 						return self.reply(409, {"error": "a roastery session is already on this board"})
-					data["started"] = start_session(root, data, f"/roastery {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say.")
+					data["started"] = start_session(root, data, f"/roastery:build {data.get('feature', '')}. Continue planning on the board at {root}: `cli ask --board {root}` prints the interview so far. Pick up where it stopped, as the skill's scope steps say.")
 					touch(data)
 					return self.reply(200, {"started": data["started"]})
 				if m.group(2) == "revive":  # the session died with work waiting: carry it on, or start a fresh one
@@ -1842,7 +1842,7 @@ class Handler(BaseHTTPRequestHandler):
 					if not watched(root):
 						last = data.get("chat_session", {}).get("at")
 						if not last or (datetime.now().astimezone() - parse(last)).total_seconds() > 1800:
-							data["chat_session"] = start_session(root, data, f"/roastery The user commented on a card on the board at {root}. Read {root}/RESUME.md if it exists, start its watcher in the background (board.py watch --board {root}) and handle what it reports, as the skill's comment loop says.")
+							data["chat_session"] = start_session(root, data, f"/roastery:build The user commented on a card on the board at {root}. Read {root}/RESUME.md if it exists, start its watcher in the background (board.py watch --board {root}) and handle what it reports, as the skill's comment loop says.")
 					if body.get("pin"):
 						row["pin"] = pin_of(card, body["pin"])
 					if body.get("column"):

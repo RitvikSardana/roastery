@@ -1,5 +1,6 @@
 #!/bin/sh
-# roastery: run the Roastery hub (board.py serve) on :8766. Linked from ~/.local/bin/roastery.
+# roastery: run the Roastery hub (board.py serve) on :8766. On Claude's Bash PATH through the plugin's bin/;
+# link it into ~/.local/bin for your own terminal.
 #   roastery start     start it if it isn't running, then open it in the browser
 #   roastery stop      stop it
 #   roastery restart   stop + start, e.g. after board.py changes ("reset" works too)
@@ -22,7 +23,14 @@ if [ -n "$VM" ] && [ "$(uname)" = Darwin ] && [ "$(basename "$0")" != roastery-l
 	exit
 fi
 [ "$(basename "$0")" = roastery-local ] && : "${FACTORY_PORT:=8767}"  # the VM tunnel holds 8766
-SKILL="$HOME/.claude/skills/roastery"
+# this script's real folder, through the links to it (bin/roastery, ~/.local/bin/roastery): a plugin install
+# lives in Claude Code's plugin cache, a clone anywhere
+SELF="$0"
+while [ -L "$SELF" ]; do
+	L="$(readlink "$SELF")"
+	case "$L" in /*) SELF="$L" ;; *) SELF="$(dirname "$SELF")/$L" ;; esac
+done
+SKILL="$(cd "$(dirname "$SELF")/.." && pwd -P)"
 PORT="${FACTORY_PORT:-8766}"
 URL="http://127.0.0.1:$PORT/"
 LOG="$HOME/.roastery/hub.log"
@@ -31,8 +39,8 @@ up() { curl -sf -o /dev/null "${URL}api/hub"; }
 build() { (cd "$SKILL/ui" && yarn install && yarn build); }
 
 start() {
-	# the PR loop skill ships in this repo; -e is false for a dead link too, so that gets replaced
-	[ -e "$HOME/.claude/skills/pr-loop" ] || ln -sfn "$SKILL/pr-loop" "$HOME/.claude/skills/pr-loop"
+	# a hub left running from another copy (the plugin's folder changes with each update) serves old code
+	if up && ! ps -eo command | grep -F "$SKILL/scripts/board.py serve" | grep -qv grep; then stop; fi
 	[ -f "$SKILL/ui/dist/index.html" ] || { echo "Building the board UI first..."; build; }
 	if up; then
 		echo "Roastery hub already running: $URL"

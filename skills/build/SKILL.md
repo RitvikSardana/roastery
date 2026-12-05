@@ -1,6 +1,6 @@
 ---
-name: roastery
-description: Roastery, a software factory. Builds a feature (or a whole app) with many parallel agents through build → independent review lenses (code, UI) → fix loops → related test run → completeness critic, tracked on a live Kanban board where every agent adds one tag to its card. Use when the user says "/roastery", "use the roastery", "use the factory", "build this with the factory", "software factory", or asks for a feature built with parallel agents and review loops.
+name: build
+description: Roastery, a software factory. Builds a feature (or a whole app) with many parallel agents through build → independent review lenses (code, UI) → fix loops → related test run → completeness critic, tracked on a live Kanban board where every agent adds one tag to its card. Use when the user says "/roastery:build", "/roastery", "use the roastery", "use the factory", "build this with the factory", "software factory", or asks for a feature built with parallel agents and review loops.
 ---
 
 # roastery
@@ -13,6 +13,7 @@ Opened by the board for a PR chat (the prompt says "The user wrote in a PR's cha
 Opened as the session of one pull request (the prompt says "You are the session for one pull request"): that is not a new feature either. Skip scoping and do only what **A PR chat with its own session** in §2 says.
 
 Files in this skill:
+- Every path below is inside this plugin's folder, `${CLAUDE_PLUGIN_ROOT}`.
 - `scripts/board.py` is the Kanban CLI and server (stdlib only).
   - Commands: `init`, `card`, `status`, `start`, `tag`, `shot`, `move`, `comment`, `comments`, `reply`, `link`,
     `show`, `hub`, `watch`, `ask`, `serve`, `rule`, `note`, `components`.
@@ -160,7 +161,7 @@ Its `apps` are the ones the user picked; any in `install` aren't on this bench y
 then `bench --site <site> install-app <app>` on this bench's dev sites. Say in one line what you installed where.
 
 ```bash
-cli() { python3 ~/.claude/skills/roastery/scripts/board.py "$@"; }   # zsh won't word-split "$CLI"
+cli() { python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py "$@"; }   # zsh won't word-split "$CLI"
 B=<project>/.factory/<feature-slug>          # one folder per feature; a project can run several at once
 cli init --board $B --feature "<feature name>"   # safe on an existing board; keeps its cards
 cli card --board $B --id <id> --title "<title>" --spec-file ctx.md --level light   # per card; level: light|full
@@ -180,7 +181,7 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
   that list. Before opening or updating a PR, when files outside its plan changed, say why in one line in its chat.
 
 - **One server for everything.** If `curl -s 127.0.0.1:8766/api/hub` answers, a hub is already running: reuse it.
-  Otherwise run `roastery start` (`scripts/roastery`, linked into `~/.local/bin`): it starts the hub detached, so it
+  Otherwise run `roastery start` (`scripts/roastery`; the plugin's `bin/` puts it on your Bash PATH): it starts the hub detached, so it
   outlives this session, builds `ui/dist` first if it's missing, and opens the board in the browser. The user also
   has `roastery stop`, `roastery restart` (after board.py changes) and `roastery build` (after ui/ changes).
 - Give the user `http://127.0.0.1:8766/` (every feature on the machine, grouped by project, with live status,
@@ -433,7 +434,7 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
      this one. The user can click Create PRs again to retry failed PRs. If auto mode blocked a `gh pr` command,
      don't retry it and don't ask the user to type approvals in the terminal. Say once, on the board, which allow
      rule from the preflight is missing, and mark the PR failed. It retries once the rule is there.
-4. Run `/loop 5m /pr-loop <n1> <n2> ...` (a fixed 5-minute interval, never self-paced) over the numbers of every `looping` PR at once: the Skill tool, skill `loop`, with
+4. Run `/loop 5m /roastery:pr-loop <n1> <n2> ...` (a fixed 5-minute interval, never self-paced) over the numbers of every `looping` PR at once: the Skill tool, skill `loop`, with
    those args. After each pass, record every PR's report line, which the board draws as that PR's loop timeline:
    `cli pr --board $B --key <k> --pass <status> --text "<rest of its line>"`, with the status `waiting`,
    `fixed-and-pushed`, `satisfied` or `needs-you` (`--pass` sets the state too). On `needs-you`, also tell the user.
@@ -500,7 +501,7 @@ These came from real failures. Include every one that applies to the project:
 
 ## 4. Run
 
-1. Copy `assets/factory-workflow.js` to `<project>/.factory/workflow.js`. Adjust lenses or prompts only if the
+1. Copy `${CLAUDE_PLUGIN_ROOT}/assets/factory-workflow.js` to `<project>/.factory/workflow.js`. Adjust lenses or prompts only if the
    project needs it.
 2. **Local commits.** Builders, fixers and the integrator each commit their own files when they finish, so the
    work is in git long before Create PRs. Nothing is pushed. Before the first run, in the app repo:
@@ -523,7 +524,7 @@ These came from real failures. Include every one that applies to the project:
      always one round and light: don't pass `rounds` or `level` to make it bigger, and don't put the existing
      suites in a card's spec (Testing runs the tests around the change).
    - `board` is this feature's folder (`<project>/.factory/<feature-slug>`).
-   - `cli` is `python3 /Users/.../.claude/skills/roastery/scripts/board.py` (absolute path; the template
+   - `cli` is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py` (absolute path; the template
      finds `artifacts.py` next to it).
    - **Several features at once:** one board and one Workflow per feature, each with its own scriptPath copy.
      Keep features off each other's files, or run them one after another.
@@ -584,7 +585,7 @@ ran the tests around the change and moved the card to Done or Blocked. So this s
    `preview-base.localhost` (the test site's apps, set up, no records; made on first use) migrated, served on its own port to the tailnet), then each click logs the user in as Administrator. It follows
    the branch: a click after a push updates it. Once the tests are green, build it yourself so the first click is
    instant, and check it before telling the user:
-   - `python3 <skill>/scripts/preview.py up --bench <bench> --app <app> --branch <branch> --name <fid>-<pr key>`, then
+   - `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/preview.py up --bench <bench> --app <app> --branch <branch> --name <fid>-<pr key>`, then
      open `preview.py login --name …` in a browser and each changed screen once: no error toast, no 500s.
    - Never seed a preview or run tests against it: tests run only on the bench's test sites (`tests`,
      `e2e.localhost`), and the preview shows no test data. Add data to a preview only when the user asks for it,

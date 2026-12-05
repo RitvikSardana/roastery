@@ -1,6 +1,6 @@
 ---
 name: pr-loop
-description: One pass of getting a pull request to done - its CI green and its reviewer satisfied. Works on any repository and with any reviewer - a review bot on the pull request, a local reviewer a rule names (an MCP server, a skill or a command), or CI only. Reads the review, fixes or answers each finding, fixes CI failures the PR caused, commits, pushes, replies, then reports one status per PR. Takes one or more PR numbers. Built to be driven by `/loop 5m /pr-loop <PR#>...` so it repeats until every PR is done. Use when the user says "pr loop", "run a loop for the PR until CI passes / the review is satisfied", "/pr-loop", or an old name ("greptile loop", "guard loop", "/greptile-loop").
+description: One pass of getting a pull request to done - its CI green and its reviewer satisfied. Works on any repository and with any reviewer - a review bot on the pull request, a local reviewer a rule names (an MCP server, a skill or a command), or CI only. Reads the review, fixes or answers each finding, fixes CI failures the PR caused, commits, pushes, replies, then reports one status per PR. Takes one or more PR numbers. Built to be driven by `/loop 5m /roastery:pr-loop <PR#>...` so it repeats until every PR is done. Use when the user says "pr loop", "run a loop for the PR until CI passes / the review is satisfied", "/roastery:pr-loop", "/pr-loop", or an old name ("greptile loop", "guard loop", "/greptile-loop").
 ---
 
 # PR loop (CI + any reviewer)
@@ -14,7 +14,7 @@ Args: PR numbers, e.g. `3807 3810`, and optionally the repo as `owner/name`. No 
 Decide on every pass; it is cheap, and a rule or the user can change it at any time. The first that applies wins:
 
 1. **What the user said for this PR**, in this conversation or in its chat on a Roastery board ("review this one with X", "skip the review, CI is enough").
-2. **A rule.** Run from a Roastery board, read the user's rules: `board.py rule --list --scope <app>`. A rule can name the reviewer ("Review helpdesk pull requests with X"), add a condition ("wait for one human approval"), or change a limit below. Without a board, the rules are what the user told you.
+2. **A rule.** Run from a Roastery board, read the user's rules: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py rule --list --scope <app>`. A rule can name the reviewer ("Review helpdesk pull requests with X"), add a condition ("wait for one human approval"), or change a limit below. Without a board, the rules are what the user told you.
 3. **The repo's review bot.** A bot is the reviewer when it submitted a review or a review comment on this PR, or on any of the repo's last 10 PRs (`gh pr list --state all --limit 10`, then `gh api repos/<o>/<r>/pulls/<n>/reviews` and `.../comments`, authors with `user.type == "Bot"`). Bots that only leave issue comments or checks (coverage, merge queue, CI) are not reviewers.
 4. **None.** The loop still runs, for CI only.
 
@@ -87,6 +87,6 @@ End every pass with one line per PR, and nothing else after it. Name the reviewe
 #3813 needs-you | a person asked for a change: "..." | CI green
 ```
 
-Asked to loop ("loop till it's done", "keep going") but not running under `/loop`: start it with `/loop 5m /pr-loop <n>...` (the Skill tool, skill `loop`) instead of ending after one pass, and never end a pass on a question the user has already answered.
+Asked to loop ("loop till it's done", "keep going") but not running under `/loop`: start it with `/loop 5m /roastery:pr-loop <n>...` (the Skill tool, skill `loop`) instead of ending after one pass, and never end a pass on a question the user has already answered.
 
-Under `/loop`, when every PR is `satisfied`, or any is `needs-you` and the rest are satisfied, end the loop. If anything is `waiting` or `fixed-and-pushed`, the next pass is in 5 minutes, never longer: start the loop as `/loop 5m /pr-loop ...`, and if it was started self-paced, schedule each wakeup at 300 seconds. A slower pace leaves a finished review sitting unanswered.
+Under `/loop`, when every PR is `satisfied`, or any is `needs-you` and the rest are satisfied, end the loop. If anything is `waiting` or `fixed-and-pushed`, the next pass is in 5 minutes, never longer: start the loop as `/loop 5m /roastery:pr-loop ...`, and if it was started self-paced, schedule each wakeup at 300 seconds. A slower pace leaves a finished review sitting unanswered.

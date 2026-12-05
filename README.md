@@ -6,9 +6,9 @@ Roastery is a software factory for [Claude Code](https://claude.com/claude-code)
 Claude session plans it with you, then runs many agents in parallel to build it, review it, fix what the reviews
 find, and open the pull requests. You follow and steer the work on a Kanban board in your browser.
 
-It is a Claude Code skill (`/roastery`) plus a small local web app (the board). It was built for
-[Frappe](https://frappe.io/framework) benches, and some checks assume one, but the board and the build loop work in
-any git repository.
+It is a Claude Code plugin with two skills (`/roastery:build` and `/roastery:pr-loop`) plus a small local web app
+(the board). It was built for [Frappe](https://frappe.io/framework) benches, and some checks assume one, but the
+board and the build loop work in any git repository.
 
 ## What it does
 
@@ -27,32 +27,78 @@ any git repository.
 
 ## Requirements
 
-- Claude Code, with the Workflow tool available
+- Claude Code 2.1.275 or later, with the Workflow tool available
 - Python 3 (the board server uses only the standard library)
-- Node.js and Yarn, to build the board UI once
 - `git`, the GitHub CLI (`gh`) and `tmux`
+- Node.js and Yarn only if you change the board UI: the built UI ships in the repo
 
 ## Install
 
-```sh
-git clone https://github.com/RitvikSardana/roastery ~/.claude/skills/roastery
-mkdir -p ~/.local/bin
-ln -s ~/.claude/skills/roastery/scripts/roastery ~/.local/bin/roastery
-roastery start
+In Claude Code:
+
+```
+/plugin marketplace add DietrichGebert/ponytail
+/plugin install roastery --marketplace RitvikSardana/roastery
 ```
 
-`roastery start` builds the board UI the first time, starts the board on `http://127.0.0.1:8766/` and opens it.
-The board listens on localhost only.
+The first line adds the marketplace of [ponytail](https://github.com/DietrichGebert/ponytail), the one plugin
+Roastery depends on. The second installs Roastery and ponytail with it. Restart Claude Code, and `/roastery:build`
+and `/roastery:pr-loop` are there.
+
+To work on Roastery itself, clone it into your skills folder instead. Claude Code loads a plugin from there in
+place, so your changes apply at the next session:
+
+```sh
+git clone https://github.com/RitvikSardana/roastery ~/.claude/skills/roastery
+```
+
+For the `roastery` command in your own terminal, link it once (with a plugin install, Claude can already run it,
+but your terminal cannot):
+
+```sh
+mkdir -p ~/.local/bin
+ln -s ~/.claude/skills/roastery/scripts/roastery ~/.local/bin/roastery
+```
+
+## Skills it uses
+
+Roastery's agents load other skills while they work. A skill is not a plugin, so Claude Code cannot install these
+for you: install the ones you want. Agents carry on without a skill that is missing.
+
+| Skill | Used by | Needed | Where it comes from |
+|---|---|---|---|
+| `ponytail:ponytail-review` | The code reviewer | Installed with Roastery | The [ponytail](https://github.com/DietrichGebert/ponytail) plugin, a declared dependency |
+| `loop` | The pull request loop | Built into Claude Code | Nothing to install |
+| `frappe-dev` | Builders, on Frappe apps | For Frappe work | `frappe-app-dev` in [frappe/skills](https://github.com/frappe/skills) |
+| `ankush-review` | The code reviewer, on Frappe apps | For Frappe work | `frappe-code-review` in [frappe/skills](https://github.com/frappe/skills) |
+| `frappe-ui` | Builders and the UI reviewer, on UI cards | For frappe-ui work | `skills/frappe-ui` in [frappe/frappe-ui](https://github.com/frappe/frappe-ui) |
+| `grilling`, `domain-modeling` | Planning, when you ask to be grilled on a plan | Optional | [mattpocock/skills](https://github.com/mattpocock/skills) |
+
+The Frappe skills, under the names Roastery expects:
+
+```sh
+git clone https://github.com/frappe/skills ~/.claude/frappe-skills
+ln -s ~/.claude/frappe-skills/skills/frappe-app-dev ~/.claude/skills/frappe-dev
+ln -s ~/.claude/frappe-skills/skills/frappe-code-review ~/.claude/skills/ankush-review
+git clone https://github.com/frappe/frappe-ui ~/.claude/frappe-ui
+ln -s ~/.claude/frappe-ui/skills/frappe-ui ~/.claude/skills/frappe-ui
+```
+
+`roastery preflight` reports any of these that are missing before agents start. Outside Frappe, pass your own
+skills to the workflow (its `skills` argument) or leave them out.
+
+A reviewer for pull requests is a separate choice: see the Rules page on the board.
 
 ## Use
 
 Start a feature from a project, in Claude Code:
 
 ```
-/roastery add CSV export to the reports page
+/roastery:build add CSV export to the reports page
 ```
 
-Or press **New** on the board, pick the project and describe the feature there.
+Or press **New** on the board, pick the project and describe the feature there. The first run starts the board on
+`http://127.0.0.1:8766/`. The board listens on localhost only.
 
 | Command | What it does |
 |---|---|
@@ -71,15 +117,22 @@ opens a terminal on its own machine with the command typed: iTerm or Terminal on
 (the board shows the `tmux attach` command). If the board runs on another machine and you have a helper app that
 opens a terminal there from a link, set `ROASTERY_TERMINAL_URL` to that link.
 
+## Update
+
+`/plugin update roastery`, then `roastery restart` (or just start a feature: `roastery start` replaces a board that
+still runs the old version). With a clone, `git pull` and `roastery restart`.
+
 ## Where things live
 
 | Path | What it is |
 |---|---|
-| `SKILL.md` | The instructions the Claude session follows |
-| `pr-loop/SKILL.md` | The pull request loop (`/pr-loop`), linked into `~/.claude/skills` by `roastery start` |
+| `.claude-plugin/` | The plugin and marketplace manifests |
+| `skills/build/SKILL.md` | The instructions the Claude session follows (`/roastery:build`) |
+| `skills/pr-loop/SKILL.md` | The pull request loop (`/roastery:pr-loop`) |
 | `assets/factory-workflow.js` | The build, review and fix workflow the agents run |
 | `scripts/board.py` | The board's command line tool and web server |
-| `ui/` | The board app (Vue 3 and frappe-ui) |
+| `bin/roastery` | The `roastery` command, on Claude's shell path while the plugin is enabled |
+| `ui/` | The board app (Vue 3 and frappe-ui); `ui/dist` is the built copy the board serves |
 | `<project>/.factory/<feature>/` | One feature's board and its files |
 | `~/.roastery/` | The list of boards on this machine, shared rules, and the log |
 

@@ -1,0 +1,19 @@
+{
+	"name": "roastery",
+	"description": "Roastery, a software factory for Claude Code.",
+	"owner": {
+		"name": "Ritvik Sardana",
+		"url": "https://github.com/RitvikSardana"
+	},
+	"allowCrossMarketplaceDependenciesOn": [
+		"ponytail"
+	],
+	"plugins": [
+		{
+			"name": "roastery",
+			"description": "A software factory for Claude Code: plan a feature on a Kanban board, build it with parallel agents, review, fix, and open the pull requests.",
+			"source": "./",
+			"category": "development"
+		}
+	]
+}
