@@ -17,7 +17,6 @@ improving the factory, not for building a feature with it.
 | `scripts/preflight.py` | `roastery preflight`: bench checks, `--fix`, `--migrate`, `--watch` watchdog | immediate |
 | `~/.claude/agents/factory-agent.md` | the lighter agent type workflows pass as `agentType` (no unused MCP tools) | new sessions only |
 | `scripts/roastery` | the `roastery` CLI (start/stop/restart/build/claude); on the Mac it forwards to the VM | immediate |
-| `FUTURE.md` | parked plans: board as front door, plugin packaging, Tailscale | — |
 
 ## Rules
 
