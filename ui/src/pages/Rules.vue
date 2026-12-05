@@ -14,7 +14,10 @@
 				<Button label="Add rule" icon-left="lucide-plus" variant="solid" type="submit" :disabled="!text.trim()" />
 			</div>
 		</form>
-
+		<p class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
+			A rule can also choose who reviews pull requests:
+			<Button :label="REVIEW_RULE" size="sm" @click="text = REVIEW_RULE" />
+		</p>
 		<ErrorMessage v-if="poll.error.value && !rules" :message="poll.error.value" />
 		<Skeleton v-else-if="!rules" class="h-24 rounded-5" />
 		<p v-else-if="!rules.length" class="py-6 text-center text-base text-ink-gray-5">
@@ -75,6 +78,8 @@ fetch("/api/benches", { cache: "no-store" })
 const scopes = computed(() => ["all", ...[...new Set([...apps.value, ...(rules.value || []).map((r) => r.scope)])].filter((s) => s !== "all").sort()].map((s) => ({ label: scopeLabel(s), value: s })));
 
 const text = ref("");
+// an example that works on any machine with Claude Code; a click puts it in the box to edit
+const REVIEW_RULE = "Review pull requests with the /code-review skill before each push.";
 const scope = ref("all");
 const editing = ref(null);
 const draft = ref("");

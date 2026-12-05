@@ -345,6 +345,13 @@ def test_review():
 	assert (new["by"], new["url"], new["text"]) == ("Guard", "https://guard.example/CR-2", "1 P1, fixed") and new["at"], new
 	assert len(p["log"]) == 2 and p["state"] == "looping"
 	assert b.review_of({"review": {"text": "Greptile: approved"}})["by"] == "Greptile"
+	# --reviewer names who reviews and why: before any review, on a review, and "none" for CI only
+	assert b.review_of({"reviewer": {"name": "CodeRabbit", "from": "found on this repository"}}) == {"by": "CodeRabbit", "from": "found on this repository"}
+	pr("--reviewer", "Acme Review", "--reviewer-from", "from the helpdesk rule")
+	named = b.review_of(load(root)["prs"][0])
+	assert (named["by"], named["from"], named["text"]) == ("Acme Review", "from the helpdesk rule", "1 P1, fixed"), named
+	pr("--reviewer", "none", "--reviewer-from", "you said so in the chat")
+	assert b.review_of(load(root)["prs"][0]) == {"by": "", "from": "you said so in the chat"}
 
 
 def test_session_context():

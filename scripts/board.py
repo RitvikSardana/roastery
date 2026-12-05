@@ -1169,13 +1169,19 @@ def loop_status(pr, at=None):
 
 
 def review_of(pr):
-	"""A PR's review as {"by", "url", "text", "at"}: what `pr --review-url/--review` recorded, else the newest loop
-	note that starts with "Guard:" or "Greptile:" (boards from before those flags). None when there is none."""
+	"""A PR's review as {"by", "url", "text", "at", "from"}: what `pr --review-url/--review` recorded, else the newest
+	loop note that starts with "Guard:" or "Greptile:" (boards from before those flags). `pr --reviewer` names who
+	reviews ("by", empty for CI only) and why ("from"), also before any review exists. None when there is nothing."""
+	who = pr.get("reviewer")
+	if who and not who["name"]:
+		return {"by": "", "from": who["from"]}
 	r = pr.get("review")
 	if r:
 		named = re.match(r"(Guard|Greptile):\s*(.*)", r.get("text") or "", re.S)
-		by = named[1] if named else "Greptile" if "greptile" in (r.get("url") or "").lower() else "Guard"
-		return {**r, "by": by, "text": named[2] if named else r.get("text") or ""}
+		by = named[1] if named else who["name"] if who else "Greptile" if "greptile" in (r.get("url") or "").lower() else "Guard"
+		return {**r, "by": by, "text": named[2] if named else r.get("text") or "", **({"from": who["from"]} if who else {})}
+	if who:
+		return {"by": who["name"], "from": who["from"]}
 	for s in reversed(pr.get("log") or []):
 		m = re.match(r"(Guard|Greptile):\s*(https?://\S+)?\s*(.*)", s.get("note") or "", re.S)
 		if m:
@@ -2000,7 +2006,7 @@ def main(argv=None):
 		"ask": ["board", "text", "context", "option", "recommend", "card", "plan", "conflict", "timeout", "no_wait", "default_after"],
 		"plan": ["board", "file"],
 		"discuss": ["board", "qid", "text", "option", "recommend", "context"],
-		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "tell", "pass", "say", "option", "ready", "steps", "files", "review", "review_url"],
+		"pr": ["board", "key", "title", "repo", "on", "branch", "base", "cards", "state", "url", "number", "text", "tell", "pass", "say", "option", "ready", "steps", "files", "review", "review_url", "reviewer", "reviewer_from"],
 		"push": ["board", "key", "force"],
 		"run": ["fid", "key", "cid", "n"],
 		"rule": ["add", "scope", "list", "remove", "seed"],
@@ -2177,7 +2183,9 @@ def run(a):
 					if (a.say or steps) and m.get("dispatched"):  # --ready leaves them open: the chat keeps its spinner while tests run
 						m.pop("open", None)
 				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say or a.ready or "", "at": now(), **({"steps": steps} if steps else {}), **({"options": a.options} if a.options else {})})
-			if a.review or a.review_url:  # the latest Guard or Greptile review of this PR, shown in its panel
+			if a.reviewer:  # who reviews this PR ("none": CI only) and where the choice came from, shown in its panel
+				pr["reviewer"] = {"name": "" if a.reviewer.lower() == "none" else a.reviewer, "from": a.reviewer_from or ""}
+			if a.review or a.review_url:  # the latest review of this PR, shown in its panel
 				pr["review"] = {k: v for k, v in {"url": a.review_url, "text": a.review, "at": now()}.items() if v}
 			pr.update({k: v for k, v in fields.items() if v is not None}, at=now())
 			if pr["state"] != "draft":

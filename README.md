@@ -19,7 +19,9 @@ any git repository.
   to the builders until the reviews pass. Then the related tests run, and a critic checks that nothing in the plan
   was left out.
 - **Opens the pull requests.** The work is split into pull requests. Each one has its own chat on the board, with a
-  session that watches CI and the review, fixes what they find, and tells you when it needs you.
+  session that watches CI and the review, fixes what they find, and tells you when it needs you. It works with the
+  review bot your repository already uses. A rule on the Rules page can name another reviewer, for example
+  "Review pull requests with the /code-review skill before each push."
 - **Shows everything in one place.** One board lists every feature from every project on the machine: what is
   running, what waits on you, and the state of each pull request.
 
@@ -74,6 +76,7 @@ opens a terminal there from a link, set `ROASTERY_TERMINAL_URL` to that link.
 | Path | What it is |
 |---|---|
 | `SKILL.md` | The instructions the Claude session follows |
+| `pr-loop/SKILL.md` | The pull request loop (`/pr-loop`), linked into `~/.claude/skills` by `roastery start` |
 | `assets/factory-workflow.js` | The build, review and fix workflow the agents run |
 | `scripts/board.py` | The board's command line tool and web server |
 | `ui/` | The board app (Vue 3 and frappe-ui) |

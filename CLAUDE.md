@@ -8,6 +8,7 @@ improving the factory, not for building a feature with it.
 | File | What it is | After a change |
 |---|---|---|
 | `SKILL.md` | the orchestrator's instructions: scoping, preflight, board, comment loop, PR chat, PRs | next factory session |
+| `pr-loop/SKILL.md` | the PR loop skill (`/pr-loop`): one pass of CI plus any reviewer; `roastery start` links it into `~/.claude/skills` | next pass |
 | `assets/factory-workflow.js` | the Workflow template: build, review lenses, fix loop, integrate + architect, critic | next run |
 | `scripts/board.py` | board CLI and hub server (stdlib only), every board registers in `~/.roastery/hub.json` | `roastery restart` |
 | `ui/` | the board app: Vue 3 + frappe-ui 1.0, served from `ui/dist` | `roastery build`, reload the page |

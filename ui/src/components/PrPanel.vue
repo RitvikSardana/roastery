@@ -47,10 +47,15 @@
 					<p v-if="pr.review" class="flex items-start gap-2 text-sm text-ink-gray-6">
 						<span class="lucide-shield-check mt-0.5 size-3.5 flex-none" aria-hidden="true" />
 						<span class="min-w-0 break-words">
-							{{ pr.review.by }}:
-							<a v-if="pr.review.url" :href="pr.review.url" target="_blank" rel="noreferrer noopener" class="text-ink-gray-8 underline">{{ pr.review.text || "open the review" }}</a>
-							<template v-else>{{ pr.review.text }}</template>
+							<template v-if="!pr.review.by">No reviewer, CI only</template>
+							<template v-else-if="!pr.review.url && !pr.review.text">{{ pr.review.by }} reviews this pull request</template>
+							<template v-else>
+								{{ pr.review.by }}:
+								<a v-if="pr.review.url" :href="pr.review.url" target="_blank" rel="noreferrer noopener" class="text-ink-gray-8 underline">{{ pr.review.text || "open the review" }}</a>
+								<template v-else>{{ pr.review.text }}</template>
+							</template>
 							<span v-if="pr.review.at" class="text-ink-gray-5"> · {{ ago(pr.review.at) }}</span>
+							<span v-if="pr.review.from" class="text-ink-gray-5"> · {{ pr.review.from }}</span>
 						</span>
 					</p>
 					</div>

@@ -374,7 +374,7 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
 `"ready": true` for a feature:
 
 1. The click is the user's go-ahead to commit and push that feature's work, open its planned PRs, and run the
-   PR loop (CI, plus Greptile or a local Guard review) on the ones opened ready for review. It does not cover merging, or anything outside those PRs.
+   PR loop (CI, plus the PR's reviewer) on the ones opened ready for review. It does not cover merging, or anything outside those PRs.
    Each PR in `prs` has `draft`: true means the user unchecked it, so open it as a draft and leave it out of the loop.
 2. If `prs` is empty, decide the split from the cards (by default, one PR of every card from the current branch)
    and record each PR with `cli pr ... --state requested`. They are all drafts if `draft_default` is true.
@@ -387,13 +387,11 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
      An `integrate` commit goes with the PR whose files it touches; split one that spans PRs with
      `git cherry-pick -n`. Resolve conflicts from shared files yourself;
    - every push goes through `cli push` (see **Pushing** above), which runs CI's pre-commit hooks first;
-   - review the branch with Guard before pushing, when the Guard MCP is connected (`mcp__guard__*`; load the tools
-     with ToolSearch). Give `start_review` the upstream repo's URL (`git remote get-url upstream`), not the fork's,
-     and diff against the upstream base. If Guard doesn't answer, say so once on the board and go on with CI only.
-     Follow the PR loop skill's "Guard review" steps on this branch: you are the reviewer, and
-     Guard posts nothing to GitHub. Fix every P0 and P1 yourself (a fix that is really a card's work goes back to
-     that card), re-run the related tests, commit (`fix(<area>): ...`), and review again until a review of the
-     HEAD you push has no P0 or P1. Record it on the PR: `cli pr --board $B --key <k> --review-url <its link> --review "no P0/P1"`;
+   - when a rule or the user names a reviewer that runs before a push (an MCP server, a skill, a command), review
+     the branch with it now, as "Local reviewer" in the PR loop skill says. Fix what blocks yourself (a fix that is
+     really a card's work goes back to that card), re-run the related tests, commit (`fix(<area>): ...`), and review
+     again until the HEAD you push is clean. Record it on the PR:
+     `cli pr --board $B --key <k> --review-url <its link> --review "<result>"`. No such rule: skip this step;
    - push with `cli push --board $B --key <k>` and run
      `gh pr create --repo <upstream> --base <base> --head <fork owner>:<branch>`, adding `--draft` for a draft.
      A stack's branches live in the upstream repo itself (a stack can't span a fork), and `cli push` pushes them
@@ -437,12 +435,15 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
    those args. After each pass, record every PR's report line, which the board draws as that PR's loop timeline:
    `cli pr --board $B --key <k> --pass <status> --text "<rest of its line>"`, with the status `waiting`,
    `fixed-and-pushed`, `satisfied` or `needs-you` (`--pass` sets the state too). On `needs-you`, also tell the user.
-   When a pass got a new Guard or Greptile review, add `--review-url <link> --review "<result>"`: the board shows it on the PR.
+   When a pass got a new review, add `--review-url <link> --review "<result>"`: the board shows it on the PR.
+   On a PR's first pass, and when the reviewer changes, record who reviews it and why, in the loop skill's words:
+   `cli pr --board $B --key <k> --reviewer "<name, or none>" --reviewer-from "<from the helpdesk rule | you said so in the chat | found on this repository | no review bot found on this repository>"`.
    The loop runs on every repo: it waits for CI (the full test run, since the factory ran only the
    related tests), fixes failures this PR caused, and notes ones that also fail on the base branch. It works the
-   reviewer: Greptile if the repo uses it, else a local Guard review of every new HEAD through the Guard MCP (nothing
-   is posted to GitHub), else none, so CI only.
-   The loop ends when every PR is satisfied. It defaults to `frappe/helpdesk`; pass the repo for another one.
+   reviewer it picks on each pass: what the user said in that PR's chat ("review this one with X", "skip the
+   review"), else a rule, else the bot that reviews the repo's pull requests, else none, so CI only. A review or
+   comment from a person is never argued with: that PR goes to `needs-you`.
+   The loop ends when every PR is satisfied.
 5. Restart the watcher.
 
 A draft's pill on the board has a check. When the user clicks it, the watcher reports `"mark_ready": [prs]`. That

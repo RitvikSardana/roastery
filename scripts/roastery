@@ -31,6 +31,8 @@ up() { curl -sf -o /dev/null "${URL}api/hub"; }
 build() { (cd "$SKILL/ui" && yarn install && yarn build); }
 
 start() {
+	# the PR loop skill ships in this repo; -e is false for a dead link too, so that gets replaced
+	[ -e "$HOME/.claude/skills/pr-loop" ] || ln -sfn "$SKILL/pr-loop" "$HOME/.claude/skills/pr-loop"
 	[ -f "$SKILL/ui/dist/index.html" ] || { echo "Building the board UI first..."; build; }
 	if up; then
 		echo "Roastery hub already running: $URL"
