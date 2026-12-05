@@ -25,6 +25,45 @@ board and the build loop work in any git repository.
 - **Shows everything in one place.** One board lists every feature from every project on the machine: what is
   running, what waits on you, and the state of each pull request.
 
+## How it works
+
+```mermaid
+flowchart LR
+    A[You describe<br>a feature] --> B[Plan<br>on the board]
+    B --> C[Build<br>cards in parallel]
+    C --> D[Review<br>code and UI]
+    D -->|findings| C
+    D --> E[Tests<br>and critic]
+    E --> F[Pull requests]
+    F --> G[PR loop<br>CI and reviewer]
+    G -->|fixes| G
+    G --> H[You merge]
+```
+
+1. **You describe a feature.** Run `/roastery:build <what you want>` in a project, or press **New** on the board.
+   One Claude session becomes the orchestrator for that feature. It does not write the code itself.
+2. **It plans with you on the board.** The session reads the code, then asks its questions on the board, one at a
+   time, each with a recommended answer. The answers become the plan, and the plan becomes cards: one card for
+   each piece of work.
+3. **Agents build the cards in parallel.** The session starts a workflow. One agent builds each card, tests its
+   own work and commits it. You watch the cards move across the board.
+4. **Independent reviewers check the work.** A code reviewer and a UI reviewer look at each card with fresh eyes;
+   the UI reviewer works from screenshots. Their findings go back to a fixer, and the review runs again, for up to
+   two rounds.
+5. **The feature is checked as a whole.** The work is put together, the tests related to the change run, and a
+   critic compares what was built with the plan and reports what is missing.
+6. **You steer at any time.** Comment on a card, attach a screenshot or write in the chat. The session hears it
+   and sends the work back to an agent. Rules you save on the Rules page apply to every later feature.
+7. **It opens the pull requests.** When you press **Create PRs**, the session pushes the branches and opens the
+   pull requests. Each one gets its own session and its own chat on the board.
+8. **The PR loop takes each one to done.** Every few minutes it reads CI and the review, fixes what the pull
+   request caused, answers the reviewer and pushes. It stops when the checks are green and the reviewer is
+   satisfied, or when it needs you, for example when a person comments.
+9. **You merge.** Roastery never merges for you.
+
+Everything runs on your machine: the Claude sessions in terminals (tmux), and the board as a small web server on
+localhost. A feature's board is a folder in the project, `.factory/<feature>/`, so it survives restarts.
+
 ## Requirements
 
 - Claude Code 2.1.275 or later, with the Workflow tool available
