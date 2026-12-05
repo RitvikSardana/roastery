@@ -9,6 +9,6 @@
 	"repository": "https://github.com/RitvikSardana/roastery",
 	"license": "MIT",
 	"dependencies": [
-		"ponytail@ponytail"
+		"ponytail"
 	]
 }

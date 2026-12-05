@@ -34,23 +34,21 @@ board and the build loop work in any git repository.
 
 ## Install
 
-In Claude Code:
+One command, in Claude Code. For Frappe apps:
 
 ```
-/plugin marketplace add DietrichGebert/ponytail
+/plugin install roastery-frappe --marketplace RitvikSardana/roastery
+```
+
+It installs Roastery, the Frappe skills its agents load, and ponytail. For any other project, install the core
+alone:
+
+```
 /plugin install roastery --marketplace RitvikSardana/roastery
 ```
 
-The first line adds the marketplace of [ponytail](https://github.com/DietrichGebert/ponytail), the one plugin
-Roastery depends on. The second installs Roastery and ponytail with it. Restart Claude Code, and `/roastery:build`
-and `/roastery:pr-loop` are there.
-
-For Frappe apps, install the preset instead. It brings Roastery, ponytail and the Frappe skills in one step:
-
-```
-/plugin marketplace add DietrichGebert/ponytail
-/plugin install roastery-frappe --marketplace RitvikSardana/roastery
-```
+Restart Claude Code, and `/roastery:build` and `/roastery:pr-loop` are there. If you already have ponytail from its
+own marketplace, uninstall that copy, or its hook runs twice.
 
 To work on Roastery itself, clone it into your skills folder instead. Claude Code loads a plugin from there in
 place, so your changes apply at the next session:
@@ -85,6 +83,7 @@ How the dependencies fit together:
 
 - `roastery` depends on `ponytail`.
 - `roastery-frappe` depends on `roastery`, `frappe-skills` and `frappe-ui`. It has no code of its own.
+- `ponytail` is its author's repository, listed as a plugin in this marketplace, so one install is enough.
 - `frappe-skills` and `frappe-ui` are Frappe's own repositories, listed as plugins in this marketplace. Claude Code
   clones them from Frappe, so they update when Frappe updates them. `frappe-skills` brings all of Frappe's skills,
   not only the two Roastery uses.

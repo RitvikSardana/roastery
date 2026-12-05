@@ -5,9 +5,6 @@
 		"name": "Ritvik Sardana",
 		"url": "https://github.com/RitvikSardana"
 	},
-	"allowCrossMarketplaceDependenciesOn": [
-		"ponytail"
-	],
 	"plugins": [
 		{
 			"name": "roastery",
@@ -42,6 +39,15 @@
 				"./skills/frappe-ui"
 			],
 			"category": "development"
+		},
+		{
+			"name": "ponytail",
+			"description": "The ponytail plugin (github.com/DietrichGebert/ponytail): keeps agents to the simplest solution that works.",
+			"source": {
+				"source": "github",
+				"repo": "DietrichGebert/ponytail"
+			},
+			"category": "productivity"
 		}
 	]
 }
