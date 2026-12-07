@@ -87,7 +87,7 @@ localhost. A feature's board is a folder in the project, `.factory/<feature>/`, 
 
 ![Cards in Backlog, Building, Review and Feedback](assets/screenshots/board.png)
 
-**4. A card.** Its screenshots, what each agent did, and what a reviewer found. A comment here goes to an agent.
+**4. A card.** Its screenshots and what each agent did on it. A comment here goes to an agent.
 
 ![A card with its screenshots and activity](assets/screenshots/card.png)
 
