@@ -30,15 +30,15 @@ board and the build loop work in any git repository.
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[You describe<br>a feature] --> B[Plan<br>on the board]
-    B --> C[Build<br>cards in parallel]
-    C --> D[Review<br>code and UI]
+flowchart TD
+    A[You describe a feature] --> B[Plan on the board]
+    B --> C[Build cards in parallel]
+    C --> D[Review code and UI]
     D -->|findings| C
-    D --> E[Tests<br>and critic]
+    D --> E[Tests and critic]
     E -->|gaps, if you agree| C
     E --> F[Pull requests]
-    F --> G[PR loop<br>CI and reviewer]
+    F --> G[PR loop: CI and reviewer]
     G -->|fixes| G
     G --> H[You merge]
 ```
