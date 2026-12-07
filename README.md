@@ -10,6 +10,8 @@ It is a Claude Code plugin with two skills (`/roastery:build` and `/roastery:pr-
 (the board). It was built for [Frappe](https://frappe.io/framework) benches, and some checks assume one, but the
 board and the build loop work in any git repository.
 
+![A feature on the board: cards move from Backlog to Done as agents build and review them](assets/screenshots/board.png)
+
 ## What it does
 
 - **Plans on the board.** The session asks its questions on the board, one at a time. You answer there, attach
@@ -63,6 +65,18 @@ flowchart LR
 
 Everything runs on your machine: the Claude sessions in terminals (tmux), and the board as a small web server on
 localhost. A feature's board is a folder in the project, `.factory/<feature>/`, so it survives restarts.
+
+### What it looks like
+
+The home page lists every feature on the machine, what waits on you, and every pull request:
+
+![The home page with four features](assets/screenshots/hub.png)
+
+A pull request opens in a panel with its loop, its reviewer and its own chat:
+
+![A pull request panel after the loop fixed two findings](assets/screenshots/pull-request.png)
+
+The screenshots show example data.
 
 ## Requirements
 
