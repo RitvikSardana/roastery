@@ -168,13 +168,19 @@ place, so your changes apply at the next session:
 git clone https://github.com/RitvikSardana/roastery ~/.claude/skills/roastery
 ```
 
-For the `roastery` command in your own terminal, link it once (with a plugin install, Claude can already run it,
-but your terminal cannot):
+### Optional: the `roastery` command in your terminal
 
-```sh
-mkdir -p ~/.local/bin
-ln -s ~/.claude/skills/roastery/scripts/roastery ~/.local/bin/roastery
-```
+You do not need this to use Roastery: `/roastery:build` starts the board itself. The `roastery` command (see
+[Use](#use)) is for starting, stopping and restarting the board by hand.
+
+- **With a plugin install**, Claude already has the command. Ask it in a session: "restart the board".
+- **With a clone**, link the command once so your own terminal has it too. The first line makes the folder if it
+  is not there yet:
+
+  ```sh
+  mkdir -p ~/.local/bin
+  ln -s ~/.claude/skills/roastery/scripts/roastery ~/.local/bin/roastery
+  ```
 
 ## Skills it uses
 
