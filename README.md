@@ -36,6 +36,7 @@ flowchart LR
     C --> D[Review<br>code and UI]
     D -->|findings| C
     D --> E[Tests<br>and critic]
+    E -->|gaps, if you agree| C
     E --> F[Pull requests]
     F --> G[PR loop<br>CI and reviewer]
     G -->|fixes| G
@@ -53,7 +54,8 @@ flowchart LR
    the UI reviewer works from screenshots. Their findings go back to a fixer, and the review runs again, for up to
    two rounds.
 5. **The feature is checked as a whole.** The work is put together, the tests related to the change run, and a
-   critic compares what was built with the plan and reports what is missing.
+   critic compares what was built with the plan and reports what is missing. Each gap can become a card for
+   another build round: the session asks you first.
 6. **You steer at any time.** Comment on a card, attach a screenshot or write in the chat. The session hears it
    and sends the work back to an agent. Rules you save on the Rules page apply to every later feature.
 7. **It opens the pull requests.** When you press **Create PRs**, the session pushes the branches and opens the

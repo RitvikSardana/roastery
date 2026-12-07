@@ -280,7 +280,7 @@ Name only things that exist in the code. Then build the page: \`${pages} archite
   // The critic reads code, not test results, so it runs alongside the test pass instead of after it.
   const criticRun = () => agent(`${COMMON}
 
-You are the completeness critic. Compare what was built (cards: ${ids}; read the code) against the goal above, and find what isn't there: behaviour the goal implies that nobody built, paths with no test, edge cases and states nobody handled (other apps installed or not, old data, other channels feeding the same records). Defects in the code that exists aren't yours: a Guard review of the diff catches those.
+You are the completeness critic. Compare what was built (cards: ${ids}; read the code) against the goal above, and find what isn't there: behaviour the goal implies that nobody built, paths with no test, edge cases and states nobody handled (records made before this change, other ways the same data comes in, optional parts that are missing). Defects in the code that exists aren't yours: the reviewers and the pull request review catch those.
 The integrator is running the related tests right now: don't run them. Run something only to prove a gap you suspect, and keep it to that one test or check.
 Not gaps: splitting or opening PRs, shipping steps, anything already in an open user comment on the board, and the environment (a server down, a rerun needed). The orchestrator handles those.
 Do NOT edit code. For each gap give a card-sized title and spec, so it can become the next run's card. No gaps is a fine answer. Do not touch the board.`,
