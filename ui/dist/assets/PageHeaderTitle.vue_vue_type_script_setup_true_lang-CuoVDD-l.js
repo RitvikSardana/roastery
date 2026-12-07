@@ -1,1 +1,0 @@
-import{d as a,o as s,a6 as o,j as n,a2 as r,a3 as l}from"./index-0Iyxky6R.js";const c={class:"truncate text-lg font-semibold text-ink-gray-9"},d=a({__name:"PageHeaderTitle",props:{title:{}},setup(e){return(t,i)=>(s(),o("span",c,[n(t.$slots,"default",{},()=>[r(l(e.title),1)])]))}});export{d as _};

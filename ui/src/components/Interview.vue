@@ -63,7 +63,7 @@
 					<span class="font-medium">{{ q.thread.length }} {{ q.thread.length === 1 ? "message" : "messages" }}</span>
 					<span class="text-ink-gray-4">{{ q.open && q.thread.at(-1).by === "user" ? "· waiting for the roastery" : `· last ${ago(q.thread.at(-1).at)}` }}</span>
 				</template>
-				<template v-else>Ask about this</template>
+				<template v-else>Discuss this</template>
 			</button>
 
 			<div v-if="!q.open" class="ml-6 self-end whitespace-pre-wrap rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-gray-9">{{ q.a }}</div>

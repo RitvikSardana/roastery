@@ -66,7 +66,7 @@
 						v-model="text"
 						variant="ghost"
 						:rows="2"
-						placeholder="Ask about this question"
+						placeholder="Discuss this question"
 						aria-label="Message about this question"
 						@keydown.enter.exact.prevent="send"
 					/>
