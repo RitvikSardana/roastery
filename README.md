@@ -10,7 +10,7 @@ It is a Claude Code plugin with two skills (`/roastery:build` and `/roastery:pr-
 (the board). It was built for [Frappe](https://frappe.io/framework) benches, and some checks assume one, but the
 board and the build loop work in any git repository.
 
-![A feature on the board: cards move from Backlog to Done as agents build and review them](assets/screenshots/board.png)
+![A feature on the board: cards with the screenshots their agents took, in Fixing, Testing and Done](assets/screenshots/board-right.png)
 
 ## What it does
 
@@ -70,15 +70,62 @@ localhost. A feature's board is a folder in the project, `.factory/<feature>/`, 
 
 ### What it looks like
 
-The home page lists every feature on the machine, what waits on you, and every pull request:
+<details>
+<summary><b>Screenshots of one feature, from planning to pull request</b> (example data)</summary>
 
-![The home page with four features](assets/screenshots/hub.png)
+<br>
 
-A pull request opens in a panel with its loop, its reviewer and its own chat:
+**1. Planning.** The session asks one question at a time, with a recommended answer. You pick one, write your own, or ask about it.
+
+![Planning questions on the board](assets/screenshots/planning.png)
+
+**2. The plan.** Your answers become a plan that says which parts you decided and which it assumed.
+
+![The final plan](assets/screenshots/plan.png)
+
+**3. The board.** The plan becomes cards. Agents build and review them at the same time, and each one leaves a tag on its card.
+
+![Cards in Backlog, Building, Review and Feedback](assets/screenshots/board.png)
+
+**4. A card.** Its screenshots, what each agent did, and what a reviewer found. A comment here goes to an agent.
+
+![A card with its screenshots and activity](assets/screenshots/card.png)
+
+**5. Feedback on a screenshot.** Click the spot that looks wrong and say why. The agent gets the screenshot with the spot circled.
+
+![A comment on a spot in a screenshot](assets/screenshots/viewer.png)
+
+**6. A pull request.** Its loop, its reviewer and its own chat.
 
 ![A pull request panel after the loop fixed two findings](assets/screenshots/pull-request.png)
 
-The screenshots show example data.
+**7. Every feature in one place.** What waits on you, and every pull request, across all projects on the machine.
+
+![The home page with four features](assets/screenshots/hub.png)
+
+</details>
+
+## Customize it with rules
+
+A rule is a standing instruction in your own words. Roastery reads your rules before it plans, builds, reviews and
+opens pull requests, and gives them word for word to every agent.
+
+![The Rules page](assets/screenshots/rules.png)
+
+To add one, write it on the **Rules** page and choose whether it applies to all apps or to one. You can also say it
+in any chat ("add a rule: ...", "always ...", "never ..."), and the session saves it for you. Edit or remove a rule
+on the same page. Rules are kept in `~/.roastery/rules.json`.
+
+Some things a rule can change:
+
+| To change | Example rule |
+|---|---|
+| Who reviews pull requests | Review pull requests with the /code-review skill before each push. |
+| When a pull request counts as done | Wait for one approval from a person before a pull request is done. |
+| How long the PR loop tries | Stop the PR loop after 3 fix rounds and ask me. |
+| How pull requests are written | Title a PR `fix:` when it corrects existing behaviour and `feat:` only for a new capability. |
+| How code is written | Every new endpoint gets a test for a user without permission. |
+| Which components the UI uses | Use the `Dialog` and `Button` of the design system. Never write a custom modal. |
 
 ## Requirements
 
