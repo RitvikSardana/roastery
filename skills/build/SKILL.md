@@ -35,6 +35,10 @@ Files in this skill:
 1. Read the request and the code it touches. Find the project's stack, its test commands, its dev server and its docs
    (ARCHITECTURE, UI standard, FEATURES). If the feature copies another product, look at that product first; the
    `replica-recon` skill helps with that.
+   - **The project's own skills.** Look at the skills the project ships (`<project>/.claude/skills/`, and the same
+     folder in each app's repo; they are in your skill list). Agents load only the skills the Workflow names, so
+     pick the ones that fit and pass them in its `skills` (§3): `build` for how code is written here, `ui` for the
+     project's UI standard, `review` for its review checklist. Tell the user which ones you picked, in the plan.
    - **Open PRs.** Run `gh pr list --state open --search "<area keywords>"` in each repo, and tell the user about
      open PRs on the same area before you plan new ones.
    - **Pre-commit.** If the app has a `.pre-commit-config.yaml`, make sure `pre-commit` is installed
@@ -500,6 +504,8 @@ These came from real failures. Include every one that applies to the project:
   These come with the `roastery-frappe` preset. If your skill list has none of them, the project is not set up for
   Frappe: pass `skills: {build: [], ui: []}`, or tell the user to install the preset when it is a Frappe app.
   For a project that isn't Frappe, pass `skills: {build: [...], ui: [...]}` and `lenses` in the args.
+  The project's own skills (§1) go in the same argument, on any project: `build` and `ui` replace the defaults, so
+  list those too when you keep them; `review` is added to what the code lens loads.
 
 ## 4. Run
 
