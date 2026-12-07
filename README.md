@@ -168,14 +168,24 @@ alone:
 /plugin install roastery --marketplace RitvikSardana/roastery
 ```
 
-Restart Claude Code. Then start your first feature from a project:
+Restart Claude Code. Then start your first feature, in one of two ways.
+
+**From the board (UI)**
+
+1. In any Claude Code session, ask Claude to run `roastery start`. The board opens at `http://127.0.0.1:8766/`.
+2. Press **New**, pick the project and describe the feature.
+
+**From Claude Code (CLI)**
+
+In a session in your project:
 
 ```
 /roastery:build add CSV export to the reports page
 ```
 
-This starts the board. Open it in your browser at `http://127.0.0.1:8766/`. From then on you can also start a
-feature with **New** on the board. `/roastery:build` is the only command you type: it runs `/roastery:pr-loop`
+This starts the board too, if it is not running. Follow the feature at `http://127.0.0.1:8766/`.
+
+Both ways run the same thing. `/roastery:build` is the only command there is to type: it runs `/roastery:pr-loop`
 for each pull request it opens.
 
 If you already have ponytail from its own marketplace, uninstall that copy, or its hook runs twice.
