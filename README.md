@@ -68,6 +68,25 @@ flowchart TD
 Everything runs on your machine: the Claude sessions in terminals (tmux), and the board as a small web server on
 localhost. A feature's board is a folder in the project, `.factory/<feature>/`, so it survives restarts.
 
+### How it learns your project
+
+Roastery builds no index of your code. The session and its agents read the code, as any Claude Code session does.
+What it keeps between features is a short **project map**, one file per app:
+
+- **When it is written.** On the first feature in a project, before the planning questions. There is no setup
+  step and no command to run.
+- **What is in it.** About one page: the stack, how to run the app and its tests, where things live, how things
+  are done here (with a file to copy for each common kind of change), and gotchas. It points to your `CLAUDE.md`
+  and other docs and does not copy them.
+- **Who reads it.** Every agent, before it reads the code. A second feature on the same app reads the map and
+  does not write another.
+- **How it stays right.** The code wins over the map: a line that is no longer true is fixed at the start of the
+  next feature. At the end of a run the session adds what the run taught, for example a gotcha that two reviews
+  found.
+- **Where it is.** `<project>/.factory/map/<app>.md`. It is a plain file: edit it when you know better.
+
+Agents also load the skills your project ships in `.claude/skills/`, when they fit building, UI work or review.
+
 ### What it looks like
 
 <details>
