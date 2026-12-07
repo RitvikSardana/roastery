@@ -443,6 +443,24 @@ def test_reply_options():
 		assert data["prs"][0]["chat"][-1]["options"] == ["Go", "Tags only"]
 
 
+def test_wake():
+	"""A session idle on unread messages is nudged after a minute, then twice more, and is "stuck" in between."""
+	key, t = ("/b", "pr-x"), 1000.0
+	b.WAKES.clear()
+	assert not b.wake(key, t, True, t + 30)  # not a minute yet
+	assert not b.wake(key, t, False, t + 90)  # it is working: no nudge, and not stuck
+	assert b.wake(key, t, True, t + 90) and not b.WAKES[key][2]
+	assert not b.wake(key, t, True, t + 120) and not b.WAKES[key][2]  # give the nudge time
+	assert b.wake(key, t, True, t + 400) and b.WAKES[key][2]  # still unread: stuck, and a second nudge
+	assert b.needs("demo", {"cards": [], "prs": [{"key": "x", "title": "T", "number": 7, "repo": "app"}]}, root="/b") == [
+		{"kind": "stuck", "text": "App#7 stopped reading your messages, and a nudge did not wake it", "link": "/f/demo?pr=x"}]
+	assert b.wake(key, t, True, t + 2000) and not b.wake(key, t, True, t + 9000)  # three nudges, no more
+	assert not b.wake(key, None, True, t + 9001) and key not in b.WAKES  # read: forgotten
+	chat = [{"by": "user", "at": "2026-01-01T10:00:00+00:00", "open": True, "dispatched": True}, {"by": "user", "at": "2026-01-01T10:05:00+00:00", "open": True}]
+	data = {"cards": [], "prs": [{"key": "x", "chat": chat}]}
+	assert b.unread_since(data, "pr-x") == b.parse("2026-01-01T10:05:00+00:00").timestamp() and b.unread_since(data) is None
+
+
 if __name__ == "__main__":
 	tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
 	for name, fn in tests:

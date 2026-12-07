@@ -469,7 +469,7 @@ const status = computed(() =>
 		: working.value
 		? `${sess.value.step?.text ? `${sess.value.step.text} · ${elapsed(sess.value.step.at)}.` : roasting}${queued.value ? ` Your next order${queued.value > 1 ? "s are" : " is"} up after this batch.` : ""}`
 		: sess.value.idle
-			? "Order's in, but the roaster's idle: it stopped before reading this."
+			? "Not delivered yet: the roaster stopped before reading this. The board wakes it within a minute or two."
 			: "Order's in. Waiting for the roaster to pick it up…",
 );
 // Resume: the session of this chat died mid-message

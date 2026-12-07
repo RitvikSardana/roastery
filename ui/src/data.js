@@ -148,6 +148,7 @@ export const NEED_KIND = {
 	pr: { label: "Pull request", icon: "lucide-git-pull-request" },
 	blocked: { label: "Blocked card", icon: "lucide-octagon-alert" },
 	stopped: { label: "Stopped", icon: "lucide-circle-pause" },
+	stuck: { label: "Stuck chat", icon: "lucide-message-circle-warning" },
 };
 // The browser tab's title: the page's own, after how many things wait for the user (App.vue writes it)
 export const pageTitle = ref("Roastery");

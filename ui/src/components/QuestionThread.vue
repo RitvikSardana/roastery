@@ -49,7 +49,7 @@
 				</ol>
 				<div v-if="open && thread.at(-1)?.by === 'user' && live && idle" class="flex items-center gap-2 text-sm text-ink-gray-5" role="status">
 					<span class="lucide-coffee size-3.5 flex-none" aria-hidden="true" />
-					<span class="flex-1">The roaster's idle: the roastery stopped before reading this.</span>
+					<span class="flex-1">Not delivered yet: the roaster stopped before reading this. The board wakes it within a minute or two.</span>
 					<Button label="Nudge" icon-left="lucide-hand" size="sm" variant="subtle" :loading="nudging" @click="nudge" />
 				</div>
 				<div v-else-if="open && thread.at(-1)?.by === 'user'" class="flex items-center gap-2 text-sm text-ink-gray-5" role="status">

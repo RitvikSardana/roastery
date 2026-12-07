@@ -484,10 +484,14 @@ def one_line(text, limit=200):
 	return re.sub(r"^[#>\s]+|[*`]", "", line).strip()[:limit]  # underscores stay: names like HD_TEST_KEY have them
 
 
-def needs(fid, data, permit=None):
+def needs(fid, data, permit=None, root=None):
 	"""What waits for the user on this board, one row each for the hub's inbox: {"kind", "text", "link"}. `permit` is
-	the session's permission prompt (session_permit), when it waits on one."""
+	the session's permission prompt (session_permit), when it waits on one. `root` is the board's folder: with it, a
+	session that sits on unread messages after the hub nudged it is listed too (see wake)."""
 	base, out = f"/f/{fid}", []
+	for who, name, link in [(None, "The session", f"{base}?chat=1")] + [(f"pr-{p['key']}", pr_name(p)[0].upper() + pr_name(p)[1:], f"{base}?pr={quote(p['key'])}") for p in data.get("prs", [])]:
+		if root and WAKES.get((root, who), (0, 0, False))[2]:
+			out.append({"kind": "stuck", "text": f"{name} stopped reading your messages, and a nudge did not wake it", "link": link})
 	if permit:
 		out.append({"kind": "permission", "text": one_line(permit), "link": base})
 	asked = set()
@@ -550,7 +554,7 @@ def summary(row):
 		**out,
 		"feature": data.get("feature") or row["feature"],
 		"state": state_of(data, on and state_of(data) == "done" and (session_status(row["board"]) or {}).get("status") == "busy"),
-		"needs": needs(row["fid"], data, session_permit(row["board"]) if on else None),
+		"needs": needs(row["fid"], data, session_permit(row["board"]) if on else None, row["board"]),
 		"status": data.get("status", ""),
 		"status_at": data.get("status_at"),
 		"updated": data.get("updated") or max((c.get("updated", "") for c in cards), default=""),
@@ -1320,9 +1324,39 @@ def retry_due(key, failed, now_):
 	return True
 
 
+WAKES = {}  # (board, who) -> [nudges sent, time of the next one, stuck]: see wake
+WAKE_WAITS = (60, 240, 600)  # seconds a message waits unread before the first nudge, then between nudges: three in all
+
+
+def unread_since(data, who=None):
+	"""When the user wrote the oldest message that no watcher has handed to this session yet (a timestamp), or None.
+	A PR's session reads its chat; the board's reads its own chat, the card comments and the question threads."""
+	rows = [m for p in chats_for(data, who) for m in p.get("chat", [])]
+	if not who:
+		rows += [m for c in data["cards"] for m in open_comments(c)] + [m for q in data.get("interview", []) if "a" not in q for m in q.get("thread", [])]
+	return min((parse(m["at"]).timestamp() for m in rows if m.get("open") and m.get("by") == "user" and not m.get("dispatched")), default=None)
+
+
+def wake(key, since, idle, now_):
+	"""Whether to nudge now a session that ended its turn without a watcher while messages wait for it (`since`:
+	unread_since). A session can end a turn that way when its commands were refused for a while. After a nudge
+	that didn't help, the chat counts as stuck and the hub lists it under "Needs you" (needs)."""
+	if since is None:
+		WAKES.pop(key, None)
+		return False
+	w = WAKES.setdefault(key, [0, since + WAKE_WAITS[0], False])
+	w[2] = bool(idle and w[0] and now_ >= w[1])
+	if not idle or now_ < w[1] or w[0] >= len(WAKE_WAITS):
+		return False
+	w[0] += 1
+	w[1] = now_ + WAKE_WAITS[min(w[0], len(WAKE_WAITS) - 1)]
+	return True
+
+
 def retry_failed():
 	"""A session stopped by a usage limit or a lost connection carries on by itself once that is over: the hub tells
-	it to, and a try that fails again costs nothing. An expired login is left to the user."""
+	it to, and a try that fails again costs nothing. An expired login is left to the user. A session that sits idle
+	on unread messages is nudged the same way (wake)."""
 	while True:
 		time.sleep(60)
 		try:
@@ -1331,8 +1365,13 @@ def retry_failed():
 				with board(root, write=False) as data:
 					whos = [None] + [f"pr-{p['key']}" for p in data.get("prs", []) if p.get("started")]
 					whos = [w for w in whos if live(root, data, w)]
+					unread = {w: unread_since(data, w) for w in whos}
+				for key in [k for k in list(WAKES) if k[0] == root and k[1] not in whos]:
+					WAKES.pop(key, None)  # its session is gone: the board offers Resume instead
 				for who in whos:
 					err = session_error(session_tail(root, who))
+					if not err and wake((root, who), unread[who], unread[who] is not None and session_idle(root, who), time.time()):
+						nudge_session(root, who, auto=True)
 					if retry_due((root, who), err and not err["login"], time.time()):
 						pane = pane_of(root, who)
 						subprocess.run(["tmux", "send-keys", "-t", pane, "-l", "The last turn stopped on an error from Claude Code, not from your work. Carry on from where you stopped."])
@@ -1540,11 +1579,9 @@ def session_idle(root, who=None):
 	"""The session on this board ended its turn with nothing waiting on the board (no `ask` or `watch` running for
 	it), so what the user writes there sits unread until something nudges it."""
 	try:
-		pane = pane_of(root, who)
-		pid = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5).stdout.strip()
-		with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
-			if json.load(f).get("status") != "idle":
-				return False
+		# session_status follows the pane to Claude, also when the hub's start script is the pane's process
+		if (session_status(root, who) or {}).get("status") != "idle":
+			return False
 		waiting = subprocess.run(["pgrep", "-af", r"board\.py (ask|watch)"], capture_output=True, text=True, timeout=5).stdout
 	except (OSError, ValueError, subprocess.SubprocessError):
 		return False
@@ -1556,15 +1593,17 @@ def session_idle(root, who=None):
 	return not any(here in line and mine(line) and os.path.basename(line.split()[1]).startswith("python") for line in waiting.splitlines() if len(line.split()) > 1)
 
 
-def nudge_session(root, who=None):
-	"""Tell an idle session on this board to pick up what waits for it. Returns an error or None."""
+def nudge_session(root, who=None, auto=False):
+	"""Tell an idle session on this board to pick up what waits for it. Returns an error or None. `auto`: the hub
+	does it by itself (wake), not the user's Nudge button."""
 	if not session_idle(root, who):
 		return "the roastery is already on it, or no session here can be nudged"
 	pane = pane_of(root, who)
-	say = (f"The user pressed Nudge on the board at {root}: something there waits for you. Run `board.py ask --board {root}` "
+	why = "Your turn ended with no watcher running, and the user has written since" if auto else "The user pressed Nudge"
+	say = (f"{why} on the board at {root}: something there waits for you. Run `board.py ask --board {root}` "
 		"(or its watcher) to pick it up, and keep it running while a question or message is open.")
 	if who:
-		say = f"The user pressed Nudge in your chat on the board at {root}: a message there waits for you. Run `{watch_cmd(root, who)}` in the background to pick it up, and keep it running."
+		say = f"{why} in your chat on the board at {root}: a message there waits for you. Run `{watch_cmd(root, who)}` in the background to pick it up, read it before you go on with other work, and keep the watcher running."
 	subprocess.run(["tmux", "send-keys", "-t", pane, "-l", say])
 	time.sleep(0.3)
 	subprocess.run(["tmux", "send-keys", "-t", pane, "Enter"])
