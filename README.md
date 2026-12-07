@@ -256,6 +256,7 @@ still runs the old version). With a clone, `git pull` and `roastery restart`.
 | `bin/roastery` | The `roastery` command, on Claude's shell path while the plugin is enabled |
 | `ui/` | The board app (Vue 3 and frappe-ui); `ui/dist` is the built copy the board serves |
 | `<project>/.factory/<feature>/` | One feature's board and its files |
+| `<project>/.factory/map/<app>.md` | The project map: stack, test commands, folders, conventions and gotchas, written on the first feature and kept up to date |
 | `~/.roastery/` | The list of boards on this machine, shared rules, and the log |
 
 `CLAUDE.md` has the map for working on Roastery itself.

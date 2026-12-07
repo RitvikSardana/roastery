@@ -35,6 +35,18 @@ Files in this skill:
 1. Read the request and the code it touches. Find the project's stack, its test commands, its dev server and its docs
    (ARCHITECTURE, UI standard, FEATURES). If the feature copies another product, look at that product first; the
    `replica-recon` skill helps with that.
+   - **Project map.** `<project>/.factory/map/<app>.md` (`<app>` is the app in a bench, else the repo's folder
+     name) is what a newcomer needs before changing this app, on about one page, under these headings: **Stack**;
+     **Run and test** (dev server, the backend and e2e test commands, the test sites); **Where things live** (the
+     main folders, one line each); **How we do things** (what a reviewer here rejects, and a file to copy for each
+     common kind of change: "a new report copies `reports/sales.py`"); **Gotchas** (what looks harmless and is
+     not). It points, it doesn't repeat: name `CLAUDE.md`, `CONTEXT.md` and other docs by path. Its first line is
+     `Checked <date> on <branch>`.
+     - **No map yet** (the first feature in this app): write it now from what you just read, before the planning
+       questions, and say so in your first message on the board.
+     - **A map exists:** read it first and skip what it already answers. The code wins over the map: when a line
+       is wrong (a command that fails, a folder that moved), fix that line now.
+     - Name its path first in the Workflow's `context`: every agent reads it before the code.
    - **The project's own skills.** Look at the skills the project ships (`<project>/.claude/skills/`, and the same
      folder in each app's repo; they are in your skill list). Agents load only the skills the Workflow names, so
      pick the ones that fit and pass them in its `skills` (§3): `build` for how code is written here, `ui` for the
@@ -525,7 +537,8 @@ These came from real failures. Include every one that applies to the project:
    rounds, feedback, cards, git, agentType}`.
    - `cards`: `{id, title, spec, ui, level, files}`, plus `after: [ids]` for a card that needs another card's code
      (it starts once those are built, instead of polling for them) and `lane: "fast"` in feedback runs (§2).
-   - `context` names docs and Artifacts by path or URL for agents to read; never paste their contents.
+   - `context` names docs and Artifacts by path or URL for agents to read; never paste their contents. The
+     project map (§1) comes first in it.
    - `agentType: "factory-agent"` when `~/.claude/agents/factory-agent.md` exists: agents start without MCP tools
      they never use.
    - `rounds` is the most review rounds (default 2); a second round runs only after a high issue. A feedback run is
@@ -600,7 +613,12 @@ ran the tests around the change and moved the card to Done or Blocked. So this s
      with `bench --site <name>.localhost execute` run from `~/.roastery/previews/<name>/sites` with
      `PYTHONPATH` set to the worktree, or through the UI. Test users only, never real people's data.
    - When the PR merges or closes: `preview.py drop --name …`.
-8. `cli status --board $B --state done --text "<one line>"` (or `failed`). The agents' local commits (§4) are the only commits before Create PRs; push nothing until then. Then report to the user:
+8. **Update the project map** (§1) with what this run taught, re-reading it right before you edit (another board on
+   the same app may have changed it): a gotcha when reviewers raised the same kind of issue on two cards or an
+   agent was blocked by something the map didn't say; a test command or folder that changed; a new file worth
+   copying. Change lines, don't add a log, and keep it to about a page. Nothing learned: leave it, but set the
+   `Checked` line.
+9. `cli status --board $B --state done --text "<one line>"` (or `failed`). The agents' local commits (§4) are the only commits before Create PRs; push nothing until then. Then report to the user:
    - what shipped, per card;
    - test numbers (passed, failed, skipped);
    - what is still open and why;
