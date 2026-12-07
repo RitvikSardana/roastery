@@ -149,8 +149,17 @@ alone:
 /plugin install roastery --marketplace RitvikSardana/roastery
 ```
 
-Restart Claude Code, and `/roastery:build` and `/roastery:pr-loop` are there. If you already have ponytail from its
-own marketplace, uninstall that copy, or its hook runs twice.
+Restart Claude Code. Then start your first feature from a project:
+
+```
+/roastery:build add CSV export to the reports page
+```
+
+This starts the board. Open it in your browser at `http://127.0.0.1:8766/`. From then on you can also start a
+feature with **New** on the board. `/roastery:build` is the only command you type: it runs `/roastery:pr-loop`
+for each pull request it opens.
+
+If you already have ponytail from its own marketplace, uninstall that copy, or its hook runs twice.
 
 To work on Roastery itself, clone it into your skills folder instead. Claude Code loads a plugin from there in
 place, so your changes apply at the next session:
