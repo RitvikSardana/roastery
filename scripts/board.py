@@ -884,10 +884,30 @@ def feature_ask(data):
 	return data.get("feature", "") + (f" (app{'s' if len(apps) > 1 else ''}: {', '.join(apps)}{install})" if apps else "")
 
 
+PLUGIN = os.path.dirname(HERE)  # the plugin this hub runs from
+
+
 def session_script(folder, ask, resume=None):
 	"""What a session's terminal runs: `claude '<ask>'` in the folder, or `claude --resume <id> '<ask>'` to carry on
-	a stopped conversation. Quoted for the shell: the feature name is whatever the user typed."""
-	return f"#!/bin/zsh -il\ncd {shlex.quote(folder)} && exec claude {f'--resume {shlex.quote(resume)} ' if resume else ''}{shlex.quote(ask)}\n"
+	a stopped conversation. Quoted for the shell: the feature name is whatever the user typed. The session loads
+	this hub's own plugin, so `/roastery:build` is there also when the plugin isn't enabled for that folder."""
+	own = f"--plugin-dir {shlex.quote(PLUGIN)} " if os.path.isfile(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")) else ""
+	return f"#!/bin/zsh -il\ncd {shlex.quote(folder)} && exec claude {own}{f'--resume {shlex.quote(resume)} ' if resume else ''}{shlex.quote(ask)}\n"
+
+
+def no_show(root, data):
+	"""The hub opened a terminal for this board's session over three minutes ago and nothing has come from it: no
+	status line (the skill's first step there), no question, no watcher. Its terminal shows why: it waits at a
+	prompt (trust this folder, a login), or Claude Code doesn't know `/roastery:build` there."""
+	started = data.get("started") or {}
+	try:
+		at = parse(started["at"]).timestamp()
+		if started.get("error") or time.time() - at < 180 or parse(data.get("status_at") or started["at"]).timestamp() > at:
+			return False
+	except (KeyError, ValueError, TypeError):
+		return False
+	marks = [mark(root), mark(root, kind="session")]
+	return not any(os.path.exists(p) and os.path.getmtime(p) >= at for p in marks)
 
 
 def start_session(root, data, ask=None, resume=None, cwd=None, who=None):
@@ -1666,7 +1686,7 @@ class Handler(BaseHTTPRequestHandler):
 					for p in data.get("prs", []):
 						p["session"] = session_state(root, data, f"pr-{p['key']}")
 					doing = session_step(root, tail=tail)
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "error": session_error(tail), "pages": pages, "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "error": session_error(tail), "pages": pages, "no_show": no_show(root, data), "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/pr-chat", path)
 			if m:
 				q = parse_qs(urlparse(self.path).query)

@@ -153,7 +153,7 @@
 
 			<div v-if="!data.cards.length" class="min-h-0 flex-1 overflow-y-auto">
 				<div class="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">
-					<Interview v-if="data.interview?.length" :fid="fid" :interview="data.interview" :started="data.started" :live="data.live" :plan-shared="!!data.plan" @answered="poll.reload" @thread="openThread" />
+					<Interview v-if="data.interview?.length" :fid="fid" :interview="data.interview" :started="data.no_show ? null : data.started" :live="data.live" :plan-shared="!!data.plan" @answered="poll.reload" @thread="openThread" />
 					<div v-else class="flex flex-col items-center gap-2 rounded-5 border border-dashed border-outline-gray-2 px-6 py-14 text-center">
 						<span class="lucide-kanban size-6 text-ink-gray-4" aria-hidden="true" />
 						<div class="text-base font-medium text-ink-gray-8">No cards yet</div>
@@ -176,7 +176,16 @@
 						<SharePlan v-else class="w-full text-left" :fid="fid" cancel-label="Cancel" @shared="afterUpload" @cancel="uploading = false" />
 					</div>
 					<div v-else-if="data.state === 'planning' && data.project && orphaned" class="flex flex-col items-center gap-2 text-center">
-						<p class="text-sm text-ink-gray-6">
+						<!-- a session that never reported: its terminal says why, and the board can't see into it -->
+						<template v-if="data.no_show">
+							<p class="max-w-lg text-sm text-ink-gray-8">The roaster has not reported in.</p>
+							<p class="max-w-lg text-sm text-ink-gray-6">
+								Look at the terminal the board opened. It may wait at a prompt (trust this folder, a login). If it says it doesn't know <code>/roastery:build</code>, enable the Roastery plugin with <code>/plugin</code> and restart Claude Code.
+							</p>
+							<Button label="Start again" variant="solid" :loading="resuming" @click="resume" />
+							<p class="text-sm text-ink-gray-6">Or start it yourself:</p>
+						</template>
+						<p v-else class="text-sm text-ink-gray-6">
 							{{ data.started?.error ? `The terminal didn't open (${data.started.error}).` : "" }} Start the roastery yourself. It asks the rest of its questions here:
 						</p>
 						<div class="flex max-w-full items-center gap-2 rounded-4 bg-surface-gray-2 py-1 pl-3 pr-1">
@@ -444,7 +453,7 @@ const createLabel = computed(() => (prsToCreate.value.length === 1 ? "Create PR"
 const orphaned = computed(() => {
 	const qs = data.value.interview || [];
 	if (!qs.length || qs.some((q) => q.a === undefined)) return false;
-	return qs.length === 1 ? !data.value.started || !!data.value.started.error : !data.value.live;
+	return qs.length === 1 ? !data.value.started || !!data.value.started.error || !!data.value.no_show : !data.value.live;
 });
 const startCmd = computed(() => {
 	// as board.py's feature_ask: the name, its apps, and any it installs first

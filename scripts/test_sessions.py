@@ -148,8 +148,22 @@ def fid_of(root):
 
 
 def test_session_script():
-	assert board.session_script("/a b", "it's /roastery:build X") == "#!/bin/zsh -il\ncd '/a b' && exec claude 'it'\"'\"'s /roastery:build X'\n"
-	assert board.session_script("/p", "go on", SID) == f"#!/bin/zsh -il\ncd /p && exec claude --resume {SID} 'go on'\n"
+	own = f"--plugin-dir {board.PLUGIN} "  # the session loads the plugin this hub runs from
+	assert board.session_script("/a b", "it's /roastery:build X") == f"#!/bin/zsh -il\ncd '/a b' && exec claude {own}'it'\"'\"'s /roastery:build X'\n"
+	assert board.session_script("/p", "go on", SID) == f"#!/bin/zsh -il\ncd /p && exec claude {own}--resume {SID} 'go on'\n"
+
+
+def test_no_show():
+	"""A session the hub started that never reports is a no-show after three minutes; a status line or a watcher is a sign."""
+	root = new_board("noshow")
+	ago = lambda s: board.datetime.fromtimestamp(board.time.time() - s).astimezone().isoformat(timespec="seconds")
+	assert not board.no_show(root, {})  # never started
+	assert not board.no_show(root, {"started": {"at": ago(60)}})  # give it time
+	assert not board.no_show(root, {"started": {"at": ago(600), "error": "no terminal"}})  # that has its own notice
+	assert board.no_show(root, {"started": {"at": ago(600)}, "status_at": ago(900)})
+	assert not board.no_show(root, {"started": {"at": ago(600)}, "status_at": ago(500)})  # it set a status line
+	board.mark_watching(root, "%1", "")
+	assert not board.no_show(root, {"started": {"at": ago(600)}})  # it asked or watches
 
 
 def test_markers():
@@ -218,7 +232,7 @@ def test_revive_resumes_the_saved_session():
 		status, out = post(base, fid, "revive", {})
 		assert status == 200 and out["started"]["pane"] == "%99", out
 		script = open(os.path.join(root, "start.sh")).read()
-		assert script.startswith(f"#!/bin/zsh -il\ncd {TMP} && exec claude --resume {SID} 'This session had stopped"), script
+		assert script.startswith(f"#!/bin/zsh -il\ncd {TMP} && exec claude --plugin-dir {board.PLUGIN} --resume {SID} 'This session had stopped"), script
 		assert f"board.py watch --board {root}" in script
 		assert any("new-session" in c for c in fake.calls)
 		payload = get(base, fid)
@@ -321,7 +335,7 @@ def test_pr_chat_starts_and_resumes_its_own_session():
 		assert get(base, fid)["prs"][0]["session"] == {"live": False, "stopped": False}
 		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "Rebase it"})[0] == 200
 		text = open(script).read()
-		assert "exec claude '/roastery:build You are the session for one pull request, pr1 (One), on the board at" in text and f"board.py watch --board {root} --pr pr1" in text and "--resume" not in text, text
+		assert f"exec claude --plugin-dir {board.PLUGIN} '/roastery:build You are the session for one pull request, pr1 (One), on the board at" in text and f"board.py watch --board {root} --pr pr1" in text and "--resume" not in text, text
 		with board.board(root, write=False) as data:
 			assert data["prs"][0]["started"]["pane"] == "%99" and "chat_session" not in data and "started" not in data
 		assert post(base, fid, "pr-chat", {"key": "pr1", "text": "And retitle it"})[0] == 200
@@ -348,7 +362,7 @@ def test_pr_chat_starts_and_resumes_its_own_session():
 		assert get(base, fid)["stopped"] is False  # the board's own session never was
 		assert post(base, fid, "revive", {"pr": "pr1"})[0] == 200
 		text = open(script).read()
-		assert f"exec claude --resume {SID} 'This session had stopped" in text and "--pr pr1" in text, text
+		assert f"exec claude --plugin-dir {board.PLUGIN} --resume {SID} 'This session had stopped" in text and "--pr pr1" in text, text
 		assert post(base, fid, "revive", {"pr": "pr1"})[0] == 409
 		assert post(base, fid, "revive", {"pr": "nope"})[0] == 400
 

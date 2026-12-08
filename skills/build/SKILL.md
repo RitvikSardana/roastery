@@ -169,7 +169,9 @@ Files in this skill:
 
 The user can create a feature from the hub's **New** button: it makes a planning board at
 `<bench>/.factory/<feature-slug>`, asks them there what they're making, and once they answer opens a terminal (iTerm, else Terminal) running you
-there (`$B/start.sh`).
+there (`$B/start.sh`). Started that way, your first command, before you read any code, is
+`cli status --board $B --state planning --text "Reading the code"`: the board waits for a sign from you, and after
+three minutes without one it tells the user to look at your terminal.
 If `<project>/.factory/` already has a board whose `feature` matches the request (`cli show --board <dir>`), use
 that folder as `$B` instead of making a new one. Its project is the bench, so find the app the feature belongs to under `apps/` while scoping.
 Its `apps` are the ones the user picked; any in `install` aren't on this bench yet, so get each before scoping:
