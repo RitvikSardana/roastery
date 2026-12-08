@@ -618,6 +618,9 @@ ran the tests around the change and moved the card to Done or Blocked. So this s
    instant, and check it before telling the user:
    - `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/preview.py up --bench <bench> --app <app> --branch <branch> --name <fid>-<pr key>`, then
      open `preview.py login --name …` in a browser and each changed screen once: no error toast, no 500s.
+   - A PR that needs an unmerged branch of another app (a Frappe change the Helpdesk PR builds on): add
+     `--with <other app>=<its checkout or worktree>` once. The preview keeps it, so the Preview button uses it too,
+     and it rebuilds when that checkout's commit changes. `--with <other app>=` drops it after the other PR merges.
    - Never seed a preview or run tests against it: tests run only on the bench's test sites (`tests`,
      `e2e.localhost`), and the preview shows no test data. Add data to a preview only when the user asks for it,
      with `bench --site <name>.localhost execute` run from `~/.roastery/previews/<name>/sites` with

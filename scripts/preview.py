@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A preview site per PR, opened logged in with one click on the board. Stdlib only.
 
-  preview.py up    --bench ~/bench-dev --app helpdesk --branch feat/x --name <fid>-<pr key>
+  preview.py up    --bench ~/bench-dev --app helpdesk --branch feat/x --name <fid>-<pr key> [--with frappe=<checkout>]
   preview.py login --name N [--user Administrator] [--host ritvik-dev]   # prints a login URL
   preview.py down  --name N      # stop its processes
   preview.py drop  --name N      # stop, drop its database and worktree, forget it
@@ -14,6 +14,10 @@ made on first use) migrated with that code. Previews never copy the test site, s
 and a worker on the preview's own port, shared to the tailnet only. The bench's Python env, redis, other apps
 and node_modules are reused, so a preview costs a worktree and about 300 MB of memory while it runs. At most
 MAX_RUNNING previews run; starting another stops the one used longest ago. No realtime (socketio) or scheduler.
+
+`--with APP=PATH` (repeatable) runs another app from that checkout instead of the bench's copy, for a PR that needs
+an unmerged branch of a second app. The preview keeps it for later runs, the board's button included, and rebuilds
+when that checkout's commit changes; `--with APP=` drops it.
 """
 
 import argparse
