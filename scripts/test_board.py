@@ -467,3 +467,9 @@ if __name__ == "__main__":
 		fn()
 		print("ok", name)
 	print(f"{len(tests)} passed")
+
+
+def test_bang_commands():
+	"""A command for the user is a fenced block or a bare line that starts with "! "; other fences and lines are not."""
+	text = "Do this:\n\n! cd /a && make\n\n```sh\nls\n```\n\n```\n! one\ntwo\n```\nNot this ! x"
+	assert board.bang_commands(text) == ["cd /a && make", "one && two"]

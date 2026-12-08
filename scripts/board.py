@@ -1640,10 +1640,11 @@ def watched(root, who=None):
 
 
 def bang_commands(text):
-	"""The `! command` blocks of a chat message, in order: each fenced block that starts with "! " is one command."""
+	"""The `! command`s of a chat message, in order: each fenced block that starts with "! ", and each line outside
+	a fence that does (sessions forget the fence). PrPanel.vue's `runs` counts them the same way."""
 	out = []
-	for block in re.findall(r"```[^\n]*\n(.*?)```", text or "", re.S):
-		block = block.strip()
+	for block, line in re.findall(r"```[^\n]*\n(.*?)```|^(! [^\n]+)$", text or "", re.S | re.M):
+		block = (block or line).strip()
 		if block.startswith("! "):
 			out.append(re.sub(r"\s*\n\s*", " && ", re.sub(r"\\\n\s*", " ", block[2:].strip())))
 	return out

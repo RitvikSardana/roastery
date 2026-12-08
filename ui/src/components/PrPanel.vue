@@ -321,11 +321,12 @@ const scroller = ref(null);
 const away = ref(false);
 // at the bottom (within a line or two): only then do new messages pull the chat down
 const atBottom = ref(true);
-// Each `! command` block in a factory reply (something the session can't run itself) gets a button under the reply:
-// a terminal opens with the command typed (board.py run), and the result comes back to this chat.
+// Each `! command` in a factory reply (something the session can't run itself) gets a button under the reply: a
+// terminal opens with the command typed (board.py run), and the result comes back to this chat. A command is a
+// fenced block that starts with "! ", or a line outside a fence that does: the same count as board.py bang_commands.
 const runs = (m) =>
-	props.master ? [] : [...md(m.text).matchAll(/<pre>([\s\S]*?)<\/pre>/g)]
-		.filter(([, inner]) => inner.replace(/<[^>]+>/g, "").startsWith("! "))
+	props.master ? [] : [...(m.text || "").matchAll(/```[^\n]*\n([\s\S]*?)```|^(! [^\n]+)$/gm)]
+		.filter(([, block, line]) => (block ?? line).trim().startsWith("! "))
 		.map((_, n) => n);
 // The hub opens the terminal on its own machine. With a run link set (ROASTERY_TERMINAL_URL), a helper app on the
 // user's laptop does it, for a hub on another machine.

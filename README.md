@@ -150,7 +150,10 @@ Some things a rule can change:
 
 - Claude Code 2.1.275 or later, with the Workflow tool available
 - Python 3 (the board server uses only the standard library)
-- `git`, the GitHub CLI (`gh`) and `tmux`
+- `git` and the GitHub CLI (`gh`)
+- `tmux`. On Linux the board runs each session in a background tmux session, and cannot start one without it:
+  `sudo apt install tmux`. On a Mac the board opens iTerm or Terminal instead, so it starts sessions without tmux
+  (`brew install tmux` if you want it).
 - Node.js and Yarn only if you change the board UI: the built UI ships in the repo
 
 ## Install
@@ -269,8 +272,19 @@ opens a terminal there from a link, set `ROASTERY_TERMINAL_URL` to that link.
 
 ## Update
 
-`/plugin update roastery`, then `roastery restart` (or just start a feature: `roastery start` replaces a board that
-still runs the old version). With a clone, `git pull` and `roastery restart`.
+Roastery has no version number: every change on `main` is a new version. Claude Code does not update plugins from
+a marketplace like this one by itself, so update by hand, in a terminal:
+
+```sh
+claude plugin marketplace update roastery
+claude plugin update roastery@roastery
+```
+
+Or in a session: `/plugin`, the **Installed** tab, **Update now**. To get updates without asking, open `/plugin`,
+go to **Marketplaces**, select `roastery` and turn auto-update on.
+
+Then restart Claude Code and run `roastery restart` (or just start a feature: `roastery start` replaces a board
+that still runs the old version). With a clone, `git pull` and `roastery restart`.
 
 ## Where things live
 
