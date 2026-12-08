@@ -1,8 +1,8 @@
 <template>
-	<Dialog v-model:open="open" :title="todo.length === 1 ? 'Create PR?' : 'Create PRs?'" :actions="actions">
+	<Dialog v-model:open="open" :title="`${verb} ${todo.length === 1 ? 'PR' : 'PRs'}?`" :actions="actions">
 		<div class="flex flex-col gap-4">
 			<p class="text-base text-ink-gray-7">
-				The roastery session commits, pushes and opens {{ todo.length === 1 ? "this PR" : todo.length ? "these PRs" : "the PRs" }}.
+				The roastery session commits, pushes and {{ verb === "Update" ? "updates" : "opens" }} {{ todo.length === 1 ? "this PR" : todo.length ? "these PRs" : "the PRs" }}.
 				Checked ones open ready for review and go into the PR loop (CI, plus the review bot). Unchecked ones open as drafts; mark one ready later from the pull requests menu.
 			</p>
 			<div v-if="todo.length" class="flex flex-col gap-3">
@@ -42,6 +42,7 @@ const emit = defineEmits(["done"]);
 const open = defineModel("open", { type: Boolean, default: false });
 
 const todo = computed(() => props.prs.filter((p) => ["planned", "failed"].includes(p.state)));
+const verb = computed(() => (todo.value.length && todo.value.every((p) => p.number || p.url) ? "Update" : "Create"));
 const groups = computed(() => {
 	const g = new Map();
 	for (const p of todo.value) g.set(p.repo || props.ownApp, [...(g.get(p.repo || props.ownApp) || []), p]);
@@ -64,7 +65,7 @@ function describe(p) {
 const actions = computed(() => {
 	const drafts = todo.value.filter((p) => !review.value[p.key]).length;
 	const ready = todo.value.length - drafts;
-	const create = todo.value.length === 1 ? "Create PR" : "Create PRs";
+	const create = `${verb.value} ${todo.value.length === 1 ? "PR" : "PRs"}`;
 	const label = !drafts ? create : !ready ? "Create as drafts" : `${create} (${drafts} as draft${drafts === 1 ? "" : "s"})`;
 	return [
 		{

@@ -437,7 +437,7 @@ function prOption(p) {
 			{ label: "Open chat", icon: "lucide-message-square", onClick: () => openPr(p.key) },
 			p.url && { label: "Open on GitHub", icon: "lucide-external-link", onClick: () => openUrl(p.url) },
 			p.branch && !["merged", "closed"].includes(p.state) && { label: "Preview site", icon: "lucide-monitor-play", onClick: () => openUrl(`/preview/${props.fid}/${p.key}`) },
-			p.state === "draft" && !p.undraft && { label: "Mark ready for review", icon: "lucide-check", onClick: () => markPrReady(p) },
+			p.state === "draft" && !p.undraft && prBuilt(p) && { label: "Mark ready for review", icon: "lucide-check", onClick: () => markPrReady(p) },
 		].filter(Boolean),
 	};
 }
@@ -451,7 +451,13 @@ const prsToCreate = computed(() => prs.value.filter((p) => ["planned", "failed"]
 const canReady = computed(
 	() => data.value?.cards.length && done.value === data.value.cards.length && !prLinks.value.length && (prs.value.length ? prsToCreate.value.length : !data.value.ready),
 );
-const createLabel = computed(() => (prsToCreate.value.length === 1 ? "Create PR" : "Create PRs"));
+// planned PRs that are already open on GitHub (the feature adds to them) are updated, not created
+const createLabel = computed(() => {
+	const todo = prsToCreate.value;
+	return `${todo.length && todo.every((p) => p.number || p.url) ? "Update" : "Create"} ${todo.length === 1 ? "PR" : "PRs"}`;
+});
+// a draft can go to review once the cards it ships are built
+const prBuilt = (p) => (p.cards || []).every((id) => data.value.cards.find((c) => c.id === id)?.column === "Done");
 const orphaned = computed(() => {
 	const qs = data.value.interview || [];
 	if (!qs.length || qs.some((q) => q.a === undefined)) return false;

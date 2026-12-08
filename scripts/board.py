@@ -1846,6 +1846,8 @@ class Handler(BaseHTTPRequestHandler):
 					pr = next((p for p in data.get("prs", []) if p["key"] == body.get("key")), None)
 					if not pr or pr["state"] != "draft" or pr.get("undraft"):
 						return self.reply(409, {"error": "that PR isn't a draft waiting to be marked ready"})
+					if any(find(data, c)["column"] != "Done" for c in pr.get("cards", [])):
+						return self.reply(409, {"error": "its cards aren't built yet"})
 					pr["undraft"] = {"at": now()}
 					pr.setdefault("log", []).append({"at": pr["undraft"]["at"], "state": "draft", "event": "marked-ready"})
 					touch(data)

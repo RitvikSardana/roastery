@@ -162,6 +162,10 @@ Files in this skill:
    - Aim for 3–12 cards, and keep cards from sharing files where possible.
    - **Plan the PRs.** Decide which cards ship in which PR (often one PR; a refactor that must land first makes
      two or three) and record each one with `cli pr` (below). The board shows them, and "Create PRs" opens them.
+   - **A feature that adds to a pull request already open on GitHub** is planned the same way: record that PR as
+     `--state planned` with its `--url`, `--number` and `--branch`, never as `draft` or `looping`. Only a planned
+     PR gets the header button, which then reads **Update PR**; recorded in any other state, the user has no
+     button to ship the work and is stuck. Its real state (draft, looping) comes after the push.
    - PR titles and commits are conventional commits. A breaking change gets `!`: `refactor!:` or `feat!:` when it
      removes or renames a field, DocType, API or setting, or changes behaviour existing sites rely on.
 
@@ -392,7 +396,7 @@ and the feature's `prs`, with no card comments.
 
 ### Create PRs → PRs → PR loop
 
-The board header has a **Create PRs** button (**Create PR** for one; shown only while a planned PR is not created yet). Its dialog lists the planned PRs, each with a "ready for review"
+The board header has a **Create PRs** button (**Create PR** for one, **Update PR** when the planned PRs are already open on GitHub; shown only while a planned PR is not created yet). Its dialog lists the planned PRs, each with a "ready for review"
 checkbox, and the hub lists every feature's PRs with their state and links. When the watcher reports
 `"ready": true` for a feature:
 
@@ -415,7 +419,9 @@ checkbox, and the hub lists every feature's PRs with their state and links. When
      really a card's work goes back to that card), re-run the related tests, commit (`fix(<area>): ...`), and review
      again until the HEAD you push is clean. Record it on the PR:
      `cli pr --board $B --key <k> --review-url <its link> --review "<result>"`. No such rule: skip this step;
-   - push with `cli push --board $B --key <k>` and run
+   - a PR that already has a `number` is open on GitHub (the button read **Update PR**): push with
+     `cli push --board $B --key <k>`, bring its title and body up to date with `gh pr edit`, and don't open another;
+   - any other PR: push with `cli push --board $B --key <k>` and run
      `gh pr create --repo <upstream> --base <base> --head <fork owner>:<branch>`, adding `--draft` for a draft.
      A stack's branches live in the upstream repo itself (a stack can't span a fork), and `cli push` pushes them
      there. Open a stack bottom up with `gh pr create --repo <upstream> --base <the lower PR's branch> --head <branch>`,
