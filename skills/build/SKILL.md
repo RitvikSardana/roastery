@@ -242,7 +242,8 @@ The session compacts often and loses what the user said in chat, so both live on
   titles and descriptions). Never ask again what a note already decides.
 - **Save a rule** when the user says "add a rule", "always…", "never…" or "this is a repeated mistake", or corrects
   the same thing twice: `cli rule --add "<their words, made general>" [--scope <app>]`. Confirm in one line that it
-  is saved on the Rules page (`/rules` on the hub), where the user can edit or remove it.
+  is saved on the Rules page (`/rules` on the hub), where the user can edit it, remove it or switch it off (`--list`
+  leaves out a rule that is off).
 - **Save a decision** when the user decides something in a thread or chat ("okay do it", "A is fine", "go with
   option 2"): `cli note --board $B --kind decision --text "…" [--ref <pr key, qid or card id>]`. "Keep this in
   mind", "remember it for later" and "not now" are `--kind parked`. The board's Decisions button shows both lists;

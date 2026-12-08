@@ -372,20 +372,21 @@ def edit_rows(rows, prefix, action, id=None, **fields):
 	return row
 
 
-def rules_for(apps=None):
-	"""Every rule, or the ones that apply to these apps: scope "all" plus each app's own."""
+def rules_for(apps=None, off=True):
+	"""Every rule, or the ones that apply to these apps: scope "all" plus each app's own. Without `off`, only the
+	ones switched on: what a session follows."""
 	with locked_json(RULES, list, write=False) as rows:
-		return [r for r in rows if apps is None or r["scope"] in ("all", *apps)]
+		return [r for r in rows if (apps is None or r["scope"] in ("all", *apps)) and (off or not r.get("off"))]
 
 
-def change_rule(action, id=None, text=None, scope=None, by=None):
+def change_rule(action, id=None, text=None, scope=None, by=None, off=None):
 	if scope is not None:
 		scope = str(scope).strip().lower() or "all"
 		if not re.fullmatch(r"[a-z0-9_-]{1,60}", scope):
 			raise LookupError("a scope is `all` or one app's name, like helpdesk")
 	with locked_json(RULES, list) as rows:
 		if action != "add":
-			return edit_rows(rows, "r", action, id, text=text, scope=scope)
+			return edit_rows(rows, "r", action, id, text=text, scope=scope, off=off if off is None else bool(off))
 		same = next((r for r in rows if r["text"] == str(text or "").strip()), None)  # saving a rule twice keeps one
 		return same or edit_rows(rows, "r", "add", text=text, scope=scope or "all", by=by)
 
@@ -1804,7 +1805,7 @@ class Handler(BaseHTTPRequestHandler):
 		if urlparse(self.path).path == "/api/rules":  # the Rules page: add, edit or remove one
 			try:
 				body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")
-				change_rule(str(body.get("action", "")), body.get("id"), body.get("text"), body.get("scope"), "user")
+				change_rule(str(body.get("action", "")), body.get("id"), body.get("text"), body.get("scope"), "user", body.get("off"))
 				return self.reply(200, {"rules": rules_for()})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
@@ -2568,7 +2569,7 @@ def run(a):
 		elif a.remove:
 			change_rule("remove", a.remove)
 		if a.list or a.seed or not (a.add or a.remove):
-			for r in rules_for(a.scope.split(",") if a.scope else None):
+			for r in rules_for(a.scope.split(",") if a.scope else None, off=False):  # a rule switched off on the Rules page is not listed
 				print(f"{r['id']} [{r['scope']}] {r['text']}")
 	elif a.cmd == "note":
 		if not a.board:

@@ -5,7 +5,7 @@
 	<PageHeader v-else><PageHeaderTitle title="Rules" /></PageHeader>
 
 	<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-5 sm:px-6">
-		<p class="text-base text-ink-gray-6">The roastery reads these before it plans, builds, reviews and opens pull requests.</p>
+		<p class="text-base text-ink-gray-6">The roastery reads these before it plans, builds, reviews and opens pull requests. It skips a rule that is switched off.</p>
 
 		<form class="flex flex-col gap-2 rounded-5 border border-outline-gray-2 p-3" @submit.prevent="add">
 			<Textarea v-model="text" :rows="2" aria-label="New rule" placeholder="Write a rule, for example: A heading never ends with a question mark." />
@@ -37,11 +37,12 @@
 							</div>
 						</div>
 					</form>
-					<div v-else class="flex items-start gap-1">
+					<div v-else class="flex items-start gap-1" :class="r.off && '[&>button]:opacity-50'">
 						<button type="button" class="min-w-0 flex-1 rounded-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3" :aria-label="`Edit rule: ${r.text}`" @click="edit(r)">
 							<span class="block break-words text-base text-ink-gray-8 [&_code]:rounded-1 [&_code]:bg-surface-gray-2 [&_code]:px-1 [&_code]:text-sm" v-html="mdLine(r.text)" />
 							<span class="mt-0.5 block text-xs text-ink-gray-5">{{ r.by === "factory" ? "Saved by the roastery" : "Added by you" }} · {{ ago(r.at) }}</span>
 						</button>
+						<Switch class="mt-1.5" size="sm" :model-value="!r.off" :aria-label="`Rule is ${r.off ? 'off' : 'on'}: ${r.text}`" @update:model-value="(on) => send({ action: 'edit', id: r.id, off: !on })" />
 						<Button icon="lucide-pencil" aria-label="Edit" variant="ghost" size="sm" @click="edit(r)" />
 						<Button icon="lucide-trash-2" aria-label="Remove" variant="ghost" size="sm" @click="removing = r" />
 					</div>
@@ -55,7 +56,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { Button, Dialog, ErrorMessage, PageHeader, PageHeaderMobile, PageHeaderTitle, Select, Skeleton, Textarea, toast } from "frappe-ui";
+import { Button, Dialog, ErrorMessage, PageHeader, PageHeaderMobile, PageHeaderTitle, Select, Skeleton, Switch, Textarea, toast } from "frappe-ui";
 
 import { ago, drawerOpen, isMobile, mdLine, postJSON, usePoll } from "../data.js";
 

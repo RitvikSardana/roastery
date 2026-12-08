@@ -216,6 +216,11 @@ def test_rules():
 	assert board.change_rule("edit", "r2", text="Tickets use TagInput.")["scope"] == "helpdesk"
 	cli("rule", "--remove", "r3")
 	assert [r["text"] for r in board.rules_for()] == ["Never use em dashes.", "Tickets use TagInput."]
+	board.change_rule("edit", "r1", off=True)  # the Rules page's switch: kept, not listed to a session
+	assert "r1" not in cli("rule", "--list") and len(board.rules_for()) == 2
+	assert board.change_rule("edit", "r1", text="No em dashes.")["off"] is True
+	board.change_rule("edit", "r1", off=False)
+	assert "r1 [all] No em dashes." in cli("rule", "--list")
 	assert "no 'r9'" in fails("rule", "--remove", "r9")
 	assert "scope" in fails("rule", "--add", "x", "--scope", "two words")
 	cli("rule", "--seed")
