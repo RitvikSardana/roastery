@@ -33,7 +33,7 @@
 			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" :title="preview.url" @click="openUrl(preview.url)" />
 			<Dropdown
 				:button="{ label: parked ? `Docs · ${parked}` : 'Docs', iconLeft: 'lucide-file-text', iconRight: 'lucide-chevron-down', variant: 'subtle', size: 'sm' }"
-				:options="[{ label: parked ? `Decisions · ${parked} parked` : 'Decisions', icon: 'lucide-list-checks', onClick: () => (notesOpen = true) }, ...reviewLinks]"
+				:options="[{ label: parked ? `Decisions · ${parked} parked` : 'Decisions', icon: 'lucide-list-checks', onClick: () => (notesOpen = true) }, ...reviewLinks, ...(data.live ? [{ label: 'Show terminal', icon: 'lucide-square-terminal', onClick: () => showTerminal() }] : [])]"
 				align="end"
 			/>
 			<Button v-if="canReady" :label="createLabel" icon-left="lucide-git-pull-request-arrow" variant="solid" @click="readyOpen = true" />
@@ -97,6 +97,7 @@
 					<div class="flex gap-2">
 						<Button label="Allow once" variant="solid" :loading="permitting === true" @click="permit(true)" />
 						<Button label="Deny" variant="subtle" :loading="permitting === false" @click="permit(false)" />
+						<Button label="Show terminal" icon-left="lucide-square-terminal" variant="ghost" @click="showTerminal(permitOn.body)" />
 					</div>
 				</div>
 			</div>
@@ -180,8 +181,9 @@
 						<template v-if="data.no_show">
 							<p class="max-w-lg text-sm text-ink-gray-8">The roaster has not reported in.</p>
 							<p class="max-w-lg text-sm text-ink-gray-6">
-								Look at the terminal the board opened. It may wait at a prompt (trust this folder, a login). If it says it doesn't know <code>/roastery:build</code>, enable the Roastery plugin with <code>/plugin</code> and restart Claude Code.
+								Look at its terminal. It may wait at a prompt (trust this folder, a login). If it says it doesn't know <code>/roastery:build</code>, enable the Roastery plugin with <code>/plugin</code> and restart Claude Code.
 							</p>
+							<Button v-if="data.started?.pane" label="Show terminal" icon-left="lucide-square-terminal" @click="showTerminal()" />
 							<Button label="Start again" variant="solid" :loading="resuming" @click="resume" />
 							<p class="text-sm text-ink-gray-6">Or start it yourself:</p>
 						</template>
@@ -472,6 +474,17 @@ async function copyStart() {
 	}
 }
 const readyOpen = ref(false);
+// A session runs out of sight in tmux. On a Mac the hub opens a window on it; elsewhere the command to see it is copied.
+async function showTerminal(body = {}) {
+	try {
+		const { attach } = await post(props.fid, "show", body);
+		if (!attach) return toast.success("A terminal window opened on the session");
+		navigator.clipboard?.writeText(attach).catch(() => {});
+		toast.success(`Copied. In a terminal on the board's machine, run: ${attach}`);
+	} catch (e) {
+		toast.error(e.message);
+	}
+}
 const permitting = ref(null);
 async function permit(allow) {
 	permitting.value = allow;

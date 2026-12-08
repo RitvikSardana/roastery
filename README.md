@@ -151,9 +151,10 @@ Some things a rule can change:
 - Claude Code 2.1.275 or later, with the Workflow tool available
 - Python 3 (the board server uses only the standard library)
 - `git` and the GitHub CLI (`gh`)
-- `tmux`. On Linux the board runs each session in a background tmux session, and cannot start one without it:
-  `sudo apt install tmux`. On a Mac the board opens iTerm or Terminal instead, so it starts sessions without tmux
-  (`brew install tmux` if you want it).
+- `tmux`. The board runs each session in a background tmux session, so no terminal window opens, and its
+  **Stop**, **Nudge**, **Allow** and **Show terminal** buttons work on it. On Linux the board cannot start a session
+  without it: `sudo apt install tmux`. On a Mac without it the board opens an iTerm or Terminal window for each
+  session instead, and those buttons do not work: `brew install tmux`. `roastery start` tells you when it is missing.
 - Node.js and Yarn only if you change the board UI: the built UI ships in the repo
 
 ## Install

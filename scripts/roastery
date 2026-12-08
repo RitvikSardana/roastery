@@ -68,10 +68,20 @@ stop() {
 	echo "Roastery hub stopped"
 }
 
+# sessions run in tmux: without it a Linux board can't start one, and a Mac opens a window for each
+tmux_note() {
+	command -v tmux >/dev/null && return 0
+	if [ "$(uname)" = Darwin ]; then
+		echo "Note: tmux is not installed. The board opens a terminal window for each session, and its Stop, Nudge and Allow buttons don't work. With tmux (brew install tmux) sessions run in the background."
+	else
+		echo "Note: tmux is not installed. The board can't start sessions without it: sudo apt install tmux"
+	fi
+}
+
 case "$1" in
-	start) start && { [ "$(uname)" = Darwin ] && open "$URL" || true; } ;;
+	start) start && tmux_note && { [ "$(uname)" = Darwin ] && open "$URL" || true; } ;;
 	stop) stop ;;
-	restart | reset) stop && start ;;
+	restart | reset) stop && start && tmux_note ;;
 	build) build && echo "Built. Reload $URL to see it." ;;
 	preflight) shift; exec python3 "$SKILL/scripts/preflight.py" "$@" ;;
 	claude)

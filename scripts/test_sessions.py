@@ -422,3 +422,10 @@ if __name__ == "__main__":
 		print(f"ok  {name}")
 	print(f"{len(tests)} passed")
 	shutil.rmtree(TMP, ignore_errors=True)
+
+
+def test_open_terminal_without_tmux(monkeypatch):
+	"""No tmux: a Linux board says to install it instead of failing on a missing program."""
+	monkeypatch.setattr(board.shutil, "which", lambda name: None)
+	monkeypatch.setattr(board.sys, "platform", "linux")
+	assert "tmux is not installed" in board.open_terminal("/tmp/x.sh")["error"]

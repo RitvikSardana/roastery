@@ -885,6 +885,8 @@ def feature_ask(data):
 
 
 PLUGIN = os.path.dirname(HERE)  # the plugin this hub runs from
+if not shutil.which("tmux"):  # a hub started outside a login shell on a Mac misses Homebrew's folder
+	os.environ["PATH"] += os.pathsep + "/opt/homebrew/bin" + os.pathsep + "/usr/local/bin"
 
 
 def session_script(folder, ask, resume=None):
@@ -921,11 +923,16 @@ def start_session(root, data, ask=None, resume=None, cwd=None, who=None):
 	return {"at": now(), **{k: v for k, v in open_terminal(script).items() if k != "tmux"}}
 
 
-def open_terminal(script):
-	"""Run a script in a terminal on this machine: iTerm or Terminal on a Mac, else a detached tmux session.
-	Returns the tmux pane and session name (`tmux attach -t <name>` shows it), or the error."""
-	if sys.platform != "darwin":  # no desktop to open a window on
+def open_terminal(script, window=False):
+	"""Run a script in a terminal on this machine: a detached tmux session, which the board can read and type into
+	(Stop, Nudge, Allow), or with `window` a window the user sees. A Mac without tmux gets the window (iTerm or
+	Terminal); elsewhere there is no desktop to open one on. Returns the tmux pane and session name
+	(`tmux attach -t <name>` shows it), {"window": True}, or the error."""
+	mac = sys.platform == "darwin"
+	if shutil.which("tmux") and not (mac and window):
 		cmd = ["tmux", "new-session", "-d", "-P", "-F", "#{pane_id} #{session_name}", script]
+	elif not mac:
+		return {"error": "tmux is not installed on the board's machine. Install it (sudo apt install tmux) and start again"}
 	elif os.path.isdir("/Applications/iTerm.app"):
 		path = script.replace("\\", "\\\\").replace('"', '\\"')
 		cmd = ["osascript", "-e", f'tell application "iTerm" to create window with default profile command "{path}"', "-e", 'tell application "iTerm" to activate']
@@ -933,7 +940,7 @@ def open_terminal(script):
 		cmd = ["open", "-a", "Terminal", script]
 	try:
 		out = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=20).stdout.split()
-		return {"pane": out[0], "tmux": out[1]} if len(out) == 2 and out[0].startswith("%") else {}
+		return {"pane": out[0], "tmux": out[1]} if len(out) == 2 and out[0].startswith("%") else {"window": True}
 	except (OSError, subprocess.SubprocessError) as e:
 		err = getattr(e, "stderr", "") or ""
 		return {"error": (err.decode() if isinstance(err, bytes) else err).strip() or str(e)}
@@ -1555,9 +1562,7 @@ def session_permit(root, who=None):
 	None. Claude Code marks it in the session's status file; the text comes from its pane."""
 	try:
 		pane = pane_of(root, who)
-		pid = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#{pane_pid}"], capture_output=True, text=True, timeout=5).stdout.strip()
-		with open(os.path.expanduser(f"~/.claude/sessions/{pid}.json")) as f:
-			st = json.load(f)
+		st = session_status(root, who) or {}
 		if st.get("status") != "waiting" or st.get("waitingFor") != "permission prompt":
 			return None
 		lines = subprocess.run(["tmux", "capture-pane", "-p", "-J", "-t", pane], capture_output=True, text=True, timeout=5).stdout.splitlines()
@@ -1757,7 +1762,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"rules": rules_for()})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run|show)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -1801,8 +1806,24 @@ class Handler(BaseHTTPRequestHandler):
 				with open(script, "w") as f:
 					f.write(f"#!/bin/zsh -il\nexec python3 {shlex.quote(os.path.abspath(__file__))} run --fid {m.group(1)} --key {key} --cid {cid} --n {n}\n")
 				os.chmod(script, 0o755)
-				out = open_terminal(script)
+				out = open_terminal(script, window=True)  # the user types in this one
 				return self.reply(500, out) if out.get("error") else self.reply(200, {"attach": f"tmux attach -t {out['tmux']}"} if out.get("tmux") else {})
+			if m.group(2) == "show":  # the session runs out of sight in tmux: a window on it (a Mac), or the command that shows it
+				try:
+					name = subprocess.run(["tmux", "display-message", "-p", "-t", pane_of(root, who_of(body)), "#{session_name}"], capture_output=True, text=True, timeout=5).stdout.strip()
+				except (OSError, subprocess.SubprocessError):
+					name = ""
+				if not name:
+					return self.reply(409, {"error": "This session doesn't run in tmux: look for its terminal window"})
+				attach = f"tmux attach -t {shlex.quote(name)}"
+				if sys.platform != "darwin":
+					return self.reply(200, {"attach": attach})
+				script = os.path.join(root, "show.sh")
+				with open(script, "w") as f:
+					f.write(f"#!/bin/zsh -il\nexec {attach}\n")
+				os.chmod(script, 0o755)
+				out = open_terminal(script, window=True)
+				return self.reply(500, out) if out.get("error") else self.reply(200, {})
 			with board(root) as data:
 				if m.group(2) == "note":  # the Decisions dialog: add, remove, or move one to the other list
 					change_note(data, str(body.get("action", "")), body.get("id"), body.get("kind"), body.get("text"), by="user")

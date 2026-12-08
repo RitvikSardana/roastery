@@ -117,7 +117,7 @@
 		<!-- Everything answered and the session is on it: say so, or the page looks stuck -->
 		<li v-if="thinking && !planShared" class="flex items-center gap-2 text-sm text-ink-gray-5" role="status">
 			<LoadingIndicator class="size-4" />
-			{{ interview.length === 1 ? "Firing up the roaster in a new terminal window…" : "Cupping your answer and grinding out the next question…" }}
+			{{ interview.length > 1 ? "Cupping your answer and grinding out the next question…" : started?.window ? "Firing up the roaster in a new terminal window… With tmux installed (brew install tmux) it runs in the background instead." : "Firing up the roaster…" }}
 		</li>
 	</ol>
 </template>
