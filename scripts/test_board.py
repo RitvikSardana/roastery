@@ -473,3 +473,15 @@ def test_bang_commands():
 	"""A command for the user is a fenced block or a bare line that starts with "! "; other fences and lines are not."""
 	text = "Do this:\n\n! cd /a && make\n\n```sh\nls\n```\n\n```\n! one\ntwo\n```\nNot this ! x"
 	assert board.bang_commands(text) == ["cd /a && make", "one && two"]
+
+
+def test_push_command():
+	"""Only this board's own push of this pull request gets the Push button; any other command needs the terminal."""
+	root = new_board("pushcmd")
+	ok = f"cd ~/apps/x && python3 ~/.claude/skills/roastery/scripts/board.py push --board {root} --key x"
+	assert board.push_command(ok, root, "x") == (os.path.expanduser("~/apps/x"), False)
+	assert board.push_command(ok + " --force", root, "x") == (os.path.expanduser("~/apps/x"), True)
+	assert board.push_command(ok, root, "y") is None  # another pull request
+	assert board.push_command(ok.replace(root, "/tmp/other"), root, "x") is None  # another board
+	assert board.push_command(ok + " && rm -rf ~", root, "x") is None
+	assert board.push_command("git push origin main", root, "x") is None

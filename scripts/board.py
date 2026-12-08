@@ -1650,6 +1650,14 @@ def bang_commands(text):
 	return out
 
 
+def push_command(cmd, root, key):
+	"""(folder, force) when a chat command is this board's own `push` of PR `key`, which the Push button runs
+	without a terminal; None for any other command. PrPanel.vue's `runs` matches the same shape."""
+	m = re.fullmatch(r"cd (\S+) && python3 \S*board\.py push --board (\S+) --key (\S+)( --force)?", cmd or "")
+	if m and m.group(3) == key and os.path.realpath(os.path.expanduser(m.group(2))) == os.path.realpath(root):
+		return os.path.expanduser(m.group(1)), bool(m.group(4))
+
+
 def board_for(fid):
 	row = next((r for r in hub_rows() if r["fid"] == fid), None)
 	if row is None:
@@ -1764,6 +1772,27 @@ class Handler(BaseHTTPRequestHandler):
 			if m.group(2) == "permit":  # the same: it answers the prompt in the session's pane
 				err = permit_session(root, bool(body.get("allow")), who_of(body))
 				return self.reply(409, {"error": err}) if err else self.reply(200, {"ok": True})
+			if m.group(2) == "push":  # the chat's Push button: the session may not push (a reviewer's rule, auto mode), the user may
+				key, cid, n = str(body.get("key") or ""), str(body.get("cid") or ""), body.get("n")
+				with board(root, write=False) as data:
+					pr = next((p for p in data.get("prs", []) if p["key"] == key), None)
+					msg = next((c for c in (pr or {}).get("chat", []) if c["cid"] == cid and c.get("by") == "factory"), None)
+				cmds = bang_commands(msg and msg["text"])
+				found = push_command(cmds[n], root, key) if isinstance(n, int) and 0 <= n < len(cmds) else None
+				if not found:
+					return self.reply(400, {"error": "that message has no push of this pull request"})
+				cmd = f"python3 {shlex.quote(os.path.abspath(__file__))} push --board {shlex.quote(root)} --key {shlex.quote(key)}{' --force' if found[1] else ''}"
+				try:  # a login shell, as the session has: pre-commit, gh and the git credentials are on its PATH
+					r = subprocess.run(["zsh", "-ilc", f"cd {shlex.quote(found[0])} && {cmd}"], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
+					rc, out = r.returncode, r.stdout + r.stderr
+				except subprocess.TimeoutExpired:
+					rc, out = 124, "no answer after 15 minutes"
+				tail = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", "\n".join(out.strip().splitlines()[-25:]))[-3000:]
+				text = f"I pressed Push on the board. It {'finished' if rc == 0 else f'failed (exit {rc})'}." + (f"\nLast lines:\n````\n{tail}\n````" if tail else "")
+				import urllib.request
+				req = urllib.request.Request(f"http://127.0.0.1:{self.server.server_address[1]}/api/f/{m.group(1)}/pr-chat", data=json.dumps({"key": key, "text": text}).encode(), headers={"Content-Type": "application/json"}, method="POST")
+				urllib.request.urlopen(req, timeout=10)  # as a chat message, so the session carries on from the result
+				return self.reply(200, {"ok": True}) if rc == 0 else self.reply(409, {"error": (tail.splitlines() or ["the push failed"])[-1][:300]})
 			if m.group(2) == "run":  # a terminal on this machine with the chat's command typed (`run` below); the user's Enter runs it
 				key, cid, n = str(body.get("key") or ""), str(body.get("cid") or ""), body.get("n")
 				if not (re.fullmatch(r"[A-Za-z0-9_.-]+", key) and re.fullmatch(r"m[0-9]+", cid) and isinstance(n, int)):

@@ -338,7 +338,9 @@ spinner, so a chat fix takes minutes, not twenty:
   message starting "Step 3:" is him stuck on step 3.
 - A command only the user can run (auto mode blocked it, or it needs their password) goes in its own fenced block
   starting with `! `. The chat puts a **Run in terminal** button under it, and the result comes back as a chat
-  message, so carry on from that.
+  message, so carry on from that. A push you may not make yourself (a reviewer's rule, auto mode) goes on one line,
+  exactly `! cd <repo> && python3 <board.py> push --board $B --key <k>`: the chat puts a **Push** button under it,
+  which pushes with no terminal, and the result comes back the same way.
 
 A fix that changes
 UI also updates the UI matrix (**The UI matrix is never stale**, above) before the push. Answer in the chat with

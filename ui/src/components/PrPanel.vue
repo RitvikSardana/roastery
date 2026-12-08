@@ -157,16 +157,27 @@
 										<Button v-for="o in m.options" :key="o" :label="o" variant="subtle" :loading="sending" @click="send(o)" />
 									</div>
 									<div v-if="runs(m).length" class="mt-2 flex flex-wrap gap-2">
-										<Button
-											v-for="n in runs(m)"
-											:key="n"
-											:label="`${runs(m).length > 1 ? `Run command ${n + 1}` : 'Run'} in ${runUrl ? 'VM terminal' : 'terminal'}`"
-											icon-left="lucide-square-terminal"
-											size="sm"
-											variant="subtle"
-											title="Opens a terminal with this command typed; Enter runs it"
-											@click="run(m, n)"
-										/>
+										<template v-for="{ n, push: own } in runs(m)" :key="n">
+											<Button
+												v-if="own"
+												label="Push"
+												icon-left="lucide-upload"
+												size="sm"
+												variant="solid"
+												:loading="pushing"
+												title="Runs the checks CI runs, then pushes this pull request's branch"
+												@click="push(m, n)"
+											/>
+											<Button
+												v-else
+												:label="`${runs(m).length > 1 ? `Run command ${n + 1}` : 'Run'} in ${runUrl ? 'VM terminal' : 'terminal'}`"
+												icon-left="lucide-square-terminal"
+												size="sm"
+												variant="subtle"
+												title="Opens a terminal with this command typed; Enter runs it"
+												@click="run(m, n)"
+											/>
+										</template>
 									</div>
 								</div>
 							</li>
@@ -326,8 +337,23 @@ const atBottom = ref(true);
 // fenced block that starts with "! ", or a line outside a fence that does: the same count as board.py bang_commands.
 const runs = (m) =>
 	props.master ? [] : [...(m.text || "").matchAll(/```[^\n]*\n([\s\S]*?)```|^(! [^\n]+)$/gm)]
-		.filter(([, block, line]) => (block ?? line).trim().startsWith("! "))
-		.map((_, n) => n);
+		.map(([, block, line]) => (block ?? line).trim())
+		.filter((c) => c.startsWith("! "))
+		// this pull request's own push runs on the hub at a press (board.py push_command); the rest need a terminal
+		.map((c, n) => ({ n, push: c.match(/^! cd \S+ && python3 \S*board\.py push --board \S+ --key (\S+)( --force)?$/)?.[1] === props.pr.key }));
+const pushing = ref(false);
+async function push(m, n) {
+	pushing.value = true;
+	try {
+		await post(props.fid, "push", { key: props.pr.key, cid: m.cid, n });
+		toast.success("Pushed");
+	} catch (e) {
+		toast.error(e.message);
+	} finally {
+		pushing.value = false;
+		emit("changed");
+	}
+}
 // The hub opens the terminal on its own machine. With a run link set (ROASTERY_TERMINAL_URL), a helper app on the
 // user's laptop does it, for a hub on another machine.
 async function run(m, n) {
