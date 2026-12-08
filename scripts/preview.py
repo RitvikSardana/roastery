@@ -119,8 +119,17 @@ def free_port():
 	return port
 
 
+def db_admin(tool="mysql"):
+	"""`mysql` (or mysqldump) as a database admin with no password, however this machine allows it: as the user
+	itself (Homebrew's MariaDB on a Mac), as root with an empty password (Homebrew's MySQL), or with sudo (Linux)."""
+	for pre, args in ([], []), ([], ["-uroot"]), (["sudo", "-n"], []):
+		if subprocess.run([*pre, "mysql", *args, "-Ne", "select count(*) from mysql.user"], capture_output=True).returncode == 0:
+			return [*pre, tool, *args]
+	raise RuntimeError("a preview needs its own database, and this machine has no database admin without a password: `mysql`, `mysql -uroot` and `sudo -n mysql` all fail. Let one of them work, then try again")
+
+
 def sql(statement):
-	run(["sudo", "-n", "mysql", "-e", statement])
+	run([*db_admin(), "-e", statement])
 
 
 def ensure_base(bench, test_site, log):
@@ -285,8 +294,8 @@ def up(a):
 			sql(f"CREATE DATABASE `{db}`; CREATE USER '{db}'@'localhost' IDENTIFIED BY '{pw}'; GRANT ALL PRIVILEGES ON `{db}`.* TO '{db}'@'localhost'; FLUSH PRIVILEGES;")
 			state["db"] = db
 			save(name, state)
-			dump = subprocess.Popen(["sudo", "-n", "mysqldump", "--single-transaction", "--routines", src["db_name"]], stdout=subprocess.PIPE)
-			r = subprocess.run(["sudo", "-n", "mysql", db], stdin=dump.stdout, capture_output=True, text=True)
+			dump = subprocess.Popen([*db_admin("mysqldump"), "--single-transaction", "--routines", src["db_name"]], stdout=subprocess.PIPE)
+			r = subprocess.run([*db_admin(), db], stdin=dump.stdout, capture_output=True, text=True)
 			dump.stdout.close()
 			if dump.wait() or r.returncode:
 				raise RuntimeError(f"copying {state['source']} failed: {r.stderr.strip()[-500:]}")

@@ -429,3 +429,19 @@ def test_open_terminal_without_tmux(monkeypatch):
 	monkeypatch.setattr(board.shutil, "which", lambda name: None)
 	monkeypatch.setattr(board.sys, "platform", "linux")
 	assert "tmux is not installed" in board.open_terminal("/tmp/x.sh")["error"]
+
+
+def test_press_trust(monkeypatch):
+	"""Trust this folder moves the cursor from wherever it is to Yes, then confirms; no screen, no key."""
+	sent = []
+	monkeypatch.setattr(board, "pane_of", lambda root, who=None: "%9")
+	monkeypatch.setattr(board.subprocess, "run", lambda cmd, **kw: sent.append(cmd[-1]))
+	monkeypatch.setattr(board.time, "sleep", lambda s: None)
+	monkeypatch.setattr(board, "session_screen", lambda root, data: {"text": " ❯ No, exit\n   Yes, I trust this folder", "trust": True})
+	assert board.press("/b", {}, "trust") is None and sent == ["Down", "Enter"]
+	sent.clear()
+	monkeypatch.setattr(board, "session_screen", lambda root, data: {"text": "   No, exit\n ❯ Yes, I trust this folder", "trust": True})
+	assert board.press("/b", {}, "trust") is None and sent == ["Enter"]
+	assert board.press("/b", {}, "rm -rf") == "unknown key"
+	monkeypatch.setattr(board, "session_screen", lambda root, data: None)
+	assert board.press("/b", {}, "enter") and sent == ["Enter"]  # refused: nothing more was typed

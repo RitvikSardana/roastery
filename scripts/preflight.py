@@ -149,8 +149,9 @@ def run_checks(a, bench, config):
 		report("ok" if found else "FAIL", "skill", f"{name} " + ("found" if found else f"missing; install the `{plugin}` plugin (the roastery-frappe preset brings the Frappe ones)" if plugin else f"missing (~/.claude/skills/{name}); copy it onto this machine"))
 
 	# PR previews copy a site's database with sudo mysql
-	ok = subprocess.run(["sudo", "-n", "mysql", "-e", "select 1"], capture_output=True).returncode == 0
-	report("ok" if ok else "warn", "db for previews", "sudo mysql works" if ok else "`sudo -n mysql` fails: PR previews can't copy the test site")
+	ways = (["mysql"], ["mysql", "-uroot"], ["sudo", "-n", "mysql"])  # as preview.py db_admin
+	ok = next((" ".join(w) for w in ways if subprocess.run([*w, "-Ne", "select count(*) from mysql.user"], capture_output=True).returncode == 0), None)
+	report("ok" if ok else "warn", "db for previews", f"`{ok}` works" if ok else "`mysql`, `mysql -uroot` and `sudo -n mysql` all need a password: PR previews can't copy the test site")
 
 	# GitHub rules: Mark as ready and the PR chat open and edit PRs, which auto mode only allows by rule
 	try:

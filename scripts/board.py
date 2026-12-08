@@ -897,14 +897,14 @@ def session_script(folder, ask, resume=None):
 	return f"#!/bin/zsh -il\ncd {shlex.quote(folder)} && exec claude {own}{f'--resume {shlex.quote(resume)} ' if resume else ''}{shlex.quote(ask)}\n"
 
 
-def no_show(root, data):
-	"""The hub opened a terminal for this board's session over three minutes ago and nothing has come from it: no
+def no_show(root, data, after=180):
+	"""The hub opened a terminal for this board's session over three minutes (`after`) ago and nothing has come from it: no
 	status line (the skill's first step there), no question, no watcher. Its terminal shows why: it waits at a
 	prompt (trust this folder, a login), or Claude Code doesn't know `/roastery:build` there."""
 	started = data.get("started") or {}
 	try:
 		at = parse(started["at"]).timestamp()
-		if started.get("error") or time.time() - at < 180 or parse(data.get("status_at") or started["at"]).timestamp() > at:
+		if started.get("error") or time.time() - at < after or parse(data.get("status_at") or started["at"]).timestamp() > at:
 			return False
 	except (KeyError, ValueError, TypeError):
 		return False
@@ -1293,6 +1293,52 @@ def session_status(root, who=None):
 					return json.load(f)
 	except (OSError, ValueError, subprocess.SubprocessError):
 		pass
+	return None
+
+
+def session_screen(root, data):
+	"""The screen of the board's session while it waits at something the board has no name for: {"text", "trust"}.
+	That is a session the hub started which is not up yet (Claude Code asks to trust the folder, or to log in,
+	before it keeps a status file), or one Claude Code marks as waiting on anything but a permission prompt (that
+	has its own bar). None while it works: `press` types into this screen, so it shows only while it waits."""
+	started = data.get("started") or {}
+	try:
+		st = session_status(root)
+		early = st is None and started.get("pane") and no_show(root, data, after=8)
+		if not early and not (st and st.get("status") == "waiting" and st.get("waitingFor") != "permission prompt"):
+			return None
+		out = subprocess.run(["tmux", "capture-pane", "-p", "-J", "-t", pane_of(root)], capture_output=True, text=True, timeout=5).stdout
+	except (OSError, subprocess.SubprocessError):
+		return None
+	lines = [l.rstrip() for l in out.splitlines() if l.strip()][-40:]
+	return {"text": "\n".join(lines), "trust": any("Yes, I trust this folder" in l for l in lines)} if lines else None
+
+
+KEYS = {"enter": "Enter", "esc": "Escape", "up": "Up", "down": "Down", "1": "1", "2": "2"}
+
+
+def press(root, data, key):
+	"""The board's keys under the session's screen: type one key into its terminal, only while session_screen shows
+	it. "trust" answers the trust question: it moves the cursor to Yes, wherever it starts, and confirms. Returns
+	the error, or None."""
+	screen = session_screen(root, data)
+	if not screen:
+		return "The session isn't waiting at its terminal any more"
+	if key == "trust":
+		rows = screen["text"].splitlines()
+		at = next((i for i, l in enumerate(rows) if l.lstrip().startswith("❯")), None)
+		yes = next((i for i, l in enumerate(rows) if "Yes, I trust this folder" in l), None)
+		if at is None or yes is None:
+			return "The trust question isn't on its screen any more"
+		keys = ["Down" if yes > at else "Up"] * abs(yes - at) + ["Enter"]
+	elif key in KEYS:
+		keys = [KEYS[key]]
+	else:
+		return "unknown key"
+	pane = pane_of(root)
+	for k in keys:
+		subprocess.run(["tmux", "send-keys", "-t", pane, k])
+		time.sleep(0.2)
 	return None
 
 
@@ -1700,7 +1746,7 @@ class Handler(BaseHTTPRequestHandler):
 					for p in data.get("prs", []):
 						p["session"] = session_state(root, data, f"pr-{p['key']}")
 					doing = session_step(root, tail=tail)
-					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "error": session_error(tail), "pages": pages, "no_show": no_show(root, data), "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
+					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "error": session_error(tail), "pages": pages, "no_show": no_show(root, data), "screen": session_screen(root, data), "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/pr-chat", path)
 			if m:
 				q = parse_qs(urlparse(self.path).query)
@@ -1762,7 +1808,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"rules": rules_for()})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run|push|show)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run|push|show|key)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -1808,6 +1854,11 @@ class Handler(BaseHTTPRequestHandler):
 				os.chmod(script, 0o755)
 				out = open_terminal(script, window=True)  # the user types in this one
 				return self.reply(500, out) if out.get("error") else self.reply(200, {"attach": f"tmux attach -t {out['tmux']}"} if out.get("tmux") else {})
+			if m.group(2) == "key":  # a key into the session's terminal, under the screen the board shows (press)
+				with board(root, write=False) as data:
+					pass
+				err = press(root, data, str(body.get("key") or ""))
+				return self.reply(409, {"error": err}) if err else self.reply(200, {"ok": True})
 			if m.group(2) == "show":  # the session runs out of sight in tmux: a window on it (a Mac), or the command that shows it
 				try:
 					name = subprocess.run(["tmux", "display-message", "-p", "-t", pane_of(root, who_of(body)), "#{session_name}"], capture_output=True, text=True, timeout=5).stdout.strip()

@@ -87,6 +87,23 @@
 
 			<!-- A session that asks mid-run (`board.py ask`) waits on the answer, so the question sits above the board -->
 			<!-- a long question scrolls inside the strip, so the board below stays in reach -->
+			<!-- the session waits at something the board has no name for (trust this folder, a login, a dialog): its screen, and keys to answer -->
+			<div v-if="data.screen && !permitOn" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
+				<div class="mx-auto flex max-w-2xl flex-col gap-3">
+					<div class="flex items-center gap-1.5 text-xs font-medium text-ink-amber-7">
+						<span class="lucide-square-terminal size-3.5" aria-hidden="true" />
+						{{ data.screen.trust ? "Claude Code asks whether you trust this project's folder" : "The roastery's terminal is waiting for an answer" }}
+					</div>
+					<pre class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-4 bg-surface-gray-2 p-3 font-mono text-xs text-ink-gray-8">{{ data.screen.text }}</pre>
+					<div class="flex flex-wrap gap-2">
+						<Button v-if="data.screen.trust" label="Trust this folder" variant="solid" :loading="pressing === 'trust'" @click="press('trust')" />
+						<template v-else>
+							<Button v-for="k in SCREEN_KEYS" :key="k.key" :label="k.label" variant="subtle" :loading="pressing === k.key" @click="press(k.key)" />
+						</template>
+						<Button label="Show terminal" icon-left="lucide-square-terminal" variant="ghost" @click="showTerminal()" />
+					</div>
+				</div>
+			</div>
 			<!-- the session waits on a permission prompt in its terminal: everything stops until someone answers it -->
 			<div v-if="permitOn" class="flex-none border-b border-outline-gray-2 px-4 py-4 sm:px-6" role="alert">
 				<div class="mx-auto flex max-w-2xl flex-col gap-3">
@@ -490,6 +507,26 @@ async function showTerminal(body = {}) {
 	} catch (e) {
 		toast.error(e.message);
 	}
+}
+// keys typed into the session's terminal, under the screen the board shows (press in board.py)
+const SCREEN_KEYS = [
+	{ key: "1", label: "1" },
+	{ key: "2", label: "2" },
+	{ key: "up", label: "↑" },
+	{ key: "down", label: "↓" },
+	{ key: "enter", label: "Enter" },
+	{ key: "esc", label: "Esc" },
+];
+const pressing = ref(null);
+async function press(key) {
+	pressing.value = key;
+	try {
+		await post(props.fid, "key", { key });
+		poll.reload();
+	} catch (e) {
+		toast.error(e.message);
+	}
+	pressing.value = null;
 }
 const permitting = ref(null);
 async function permit(allow) {
