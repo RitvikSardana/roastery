@@ -102,8 +102,42 @@ def running(state):
 
 
 def frappe_env(state, slot=None):
-	"""The bench's env, with the preview's copy of the app ahead of the bench's (its .pth is a plain path)."""
-	return dict(os.environ, PATH=f"{state['bench']}/env/bin:{os.environ['PATH']}", PYTHONPATH=path(state["name"], slot or state.get("slot", SLOTS[0]), state["app"]))
+	"""The bench's env, with the preview's copy of the app, and the `--with` checkouts, ahead of the bench's (its .pth is a plain path)."""
+	paths = [*state.get("with", {}).values(), path(state["name"], slot or state.get("slot", SLOTS[0]), state["app"])]
+	return dict(os.environ, PATH=f"{state['bench']}/env/bin:{os.environ['PATH']}", PYTHONPATH=":".join(paths))
+
+
+def with_key(state):
+	"""The `--with` checkouts at their current commits: a change rebuilds and migrates the preview."""
+	return " ".join(f"{app}={p}@{run(['git', '-C', p, 'rev-parse', 'HEAD']).strip()}" for app, p in sorted(state.get("with", {}).items()))
+
+
+def link_modules(theirs, mine, bench, overrides):
+	"""Link node_modules to the bench's; a package linked into an app that `--with` replaces points into the replacement."""
+	swaps = {os.path.join(bench, "apps", app): p for app, p in overrides.items()}
+
+	def target(entry):
+		real = os.path.realpath(entry)
+		for base, p in swaps.items():
+			if real == base or real.startswith(base + os.sep):
+				return p + real[len(base) :]
+
+	def swapped(d):
+		return any(target(os.path.join(d, e)) for e in os.listdir(d) if os.path.islink(os.path.join(d, e)))
+
+	if not swaps or not swapped(theirs) and not any(swapped(os.path.join(theirs, s)) for s in os.listdir(theirs) if s.startswith("@")):
+		os.symlink(theirs, mine)
+		return
+	os.makedirs(mine)
+	open(os.path.join(mine, ".preview-links"), "w").close()
+	for e in os.listdir(theirs):
+		src = os.path.join(theirs, e)
+		if e.startswith("@") and os.path.isdir(src) and not os.path.islink(src) and swapped(src):
+			os.makedirs(os.path.join(mine, e))
+			for inner in os.listdir(src):
+				os.symlink(target(os.path.join(src, inner)) or os.path.join(src, inner), os.path.join(mine, e, inner))
+		else:
+			os.symlink((os.path.islink(src) and target(src)) or src, os.path.join(mine, e))
 
 
 def frappe(state, *args, slot=None, log=True):
@@ -132,7 +166,7 @@ def sql(statement):
 	run([*db_admin(), "-e", statement])
 
 
-def ensure_base(bench, test_site, log):
+def ensure_base(bench, test_site, app, log):
 	"""Make the bench's clean preview site once: the test site's apps, the setup wizard done, no records."""
 	sites = os.path.join(bench, "sites")
 	lock = open(os.path.join(HOME, ".base.lock"), "w")
@@ -143,6 +177,12 @@ def ensure_base(bench, test_site, log):
 	apps = ["frappe"]
 	if os.path.isfile(os.path.join(sites, test_site, "site_config.json")):
 		apps = run([python, "-c", f"import frappe; frappe.init({test_site!r}, sites_path='.'); frappe.connect(); print(' '.join(frappe.get_installed_apps()))"], cwd=sites).strip().splitlines()[-1].split()
+	else:
+		# no such test site on this bench: the preview's app and the apps it requires
+		hooks = open(os.path.join(bench, "apps", app, app, "hooks.py")).read()
+		required = re.search(r"^required_apps\s*=\s*\[(.*?)\]", hooks, re.M | re.S)
+		apps += [r.rsplit("/", 1)[-1] for r in re.findall(r"[\"']([^\"']+)[\"']", required[1] if required else "")] + [app]
+		apps = list(dict.fromkeys(apps))
 	# new-site needs a DB root login; the bench's root uses the unix socket, so lend it one for this call
 	root, pw = "pv_root_" + secrets.token_hex(3), secrets.token_urlsafe(18)
 	sql(f"CREATE USER '{root}'@'localhost' IDENTIFIED BY '{pw}'; GRANT ALL PRIVILEGES ON *.* TO '{root}'@'localhost' WITH GRANT OPTION;")
@@ -188,6 +228,17 @@ def up(a):
 	bench = os.path.realpath(os.path.expanduser(a.bench))
 	repo = os.path.join(bench, "apps", a.app)
 	state.update(upid=os.getpid(), name=name, bench=bench, app=a.app, branch=a.branch, site=state.get("site") or f"{name}.localhost", source=state.get("source") or a.source)
+	if a.with_ is not None:  # an empty `--with app=` drops that app's replacement
+		pairs = [w.split("=", 1) for w in a.with_]
+		state["with"] = {k: os.path.realpath(os.path.expanduser(v)) for k, v in pairs if v} | {k: v for k, v in state.get("with", {}).items() if k not in dict(pairs)}
+		for app, p in state["with"].items():
+			if not os.path.isdir(os.path.join(p, app)):
+				sys.exit(f"--with {app}={p}: no {app} package there")
+			for d in ("", "ui", "desk"):  # a worktree has no node_modules; borrow the bench's
+				theirs, mine = os.path.join(bench, "apps", app, d, "node_modules"), os.path.join(p, d, "node_modules")
+				if os.path.isdir(theirs) and os.path.isdir(os.path.join(p, d)) and not os.path.lexists(mine):
+					os.symlink(theirs, mine)
+	overrides = state.get("with", {})
 	slots = state.setdefault("slots", {})
 	if "apps" not in slots and state.get("sha"):  # a preview from before there were two copies
 		slots["apps"] = {"sha": state["sha"], "built": state.get("built")}
@@ -201,7 +252,8 @@ def up(a):
 			run(["git", "-C", repo, "fetch", "origin", a.branch], log=log)
 			sha = run(["git", "-C", repo, "rev-parse", "FETCH_HEAD"]).strip()
 		serving = running(state)
-		if serving and state.get("sha") == sha:
+		wkey = with_key(state)
+		if serving and state.get("sha") == sha and state.get("live_with", "") == wkey:
 			state.update(status="running", step="", used=now())
 			save(name, state)
 			return
@@ -220,9 +272,11 @@ def up(a):
 		slot["sha"] = sha
 		# the other apps beside it, so relative links like desk's @framework/ui (../../frappe/ui) resolve
 		for app in open(os.path.join(bench, "sites", "apps.txt")).read().split():
-			link = path(name, target, app)
+			link, to = path(name, target, app), overrides.get(app) or os.path.join(bench, "apps", app)
+			if app != a.app and os.path.islink(link) and os.readlink(link) != to:
+				os.unlink(link)
 			if app != a.app and not os.path.lexists(link):
-				os.symlink(os.path.join(bench, "apps", app), link)
+				os.symlink(to, link)
 
 		# its own sites folder (the UI build reads its config): the bench's config on its own port and queue names
 		sites = path(name, "sites")
@@ -248,16 +302,19 @@ def up(a):
 
 		# the app's UI: reuse the bench's node_modules while the lockfiles match
 		built = slot.get("built")
-		if not built or run(["git", "-C", wt, "diff", "--name-only", built, sha, "--", "desk", "package.json", "yarn.lock"]).strip() or not os.path.isdir(os.path.join(wt, a.app, "public", "dist" if a.app == "frappe" else "desk")):
+		if not built or slot.get("with", "") != wkey or run(["git", "-C", wt, "diff", "--name-only", built, sha, "--", "desk", "package.json", "yarn.lock"]).strip() or not os.path.isdir(os.path.join(wt, a.app, "public", "dist" if a.app == "frappe" else "desk")):
 			for d in ("", "desk"):
 				mine, theirs = os.path.join(wt, d, "node_modules"), os.path.join(repo, d, "node_modules")
-				if not os.path.isdir(theirs) or os.path.lexists(mine) and not os.path.islink(mine):
+				ours = os.path.isfile(os.path.join(mine, ".preview-links"))
+				if not os.path.isdir(theirs) or os.path.lexists(mine) and not os.path.islink(mine) and not ours:
 					continue
 				same = all(open(os.path.join(wt, d, f), "rb").read() == open(os.path.join(repo, d, f), "rb").read() for f in ("package.json", "yarn.lock") if os.path.isfile(os.path.join(wt, d, f)))
-				if os.path.islink(mine):
+				if ours:
+					shutil.rmtree(mine)
+				elif os.path.islink(mine):
 					os.unlink(mine)
 				if same:
-					os.symlink(theirs, mine)
+					link_modules(theirs, mine, bench, overrides)
 			if any(not os.path.isdir(os.path.join(wt, d, "node_modules")) for d in ("", "desk") if os.path.isfile(os.path.join(wt, d, "package.json"))):
 				step(name, state, "Installing UI packages (the PR changed them)")
 				run(["yarn", "install", "--frozen-lockfile"], cwd=wt, log=log)
@@ -281,12 +338,13 @@ def up(a):
 			else:
 				run(["yarn", "build"], cwd=wt, log=log)
 			slot["built"] = sha
+			slot["with"] = wkey
 
 		site = os.path.join(sites, state["site"])
 		if not os.path.isfile(os.path.join(site, "site_config.json")):
 			if state["source"] == BASE_SITE:
 				step(name, state, "Making the bench's clean preview site (first time only, a few minutes)")
-				ensure_base(bench, a.test_site, log)
+				ensure_base(bench, a.test_site, a.app, log)
 			step(name, state, f"Copying {state['source']}")
 			src = json.load(open(os.path.join(bench, "sites", state["source"], "site_config.json")))
 			db = "pv_" + re.sub(r"[^a-z0-9]", "_", name)[:40] + "_" + secrets.token_hex(3)
@@ -305,10 +363,10 @@ def up(a):
 			state["migrated"] = None
 
 		# migrate while the old copy still serves (patches add to the schema; the old code copes for a minute)
-		if state.get("migrated") != sha:
+		if state.get("migrated") != f"{sha} {wkey}".strip():
 			step(name, state, "Migrating the site")
 			frappe(state, "migrate", slot=target)
-			state["migrated"] = sha
+			state["migrated"] = f"{sha} {wkey}".strip()
 
 		# the switch: the app's assets and processes move to the new copy; down for a few seconds
 		step(name, state, "Starting")
@@ -337,7 +395,7 @@ def up(a):
 		# the tailnet (Mac, phone) reaches it at the VM's name; nothing else does
 		if shutil.which("tailscale"):
 			subprocess.run(["tailscale", "serve", "--bg", "--http", str(state["port"]), f"http://127.0.0.1:{state['port']}"], capture_output=True)
-		state.update(status="running", step="", sha=sha, used=now(), at=now())
+		state.update(status="running", step="", sha=sha, live_with=wkey, used=now(), at=now())
 		save(name, state)
 		print(f"PREVIEW UP {name} :{state['port']} {sha[:9]}")
 	except Exception as e:
@@ -379,6 +437,7 @@ def main():
 	u.add_argument("--branch", required=True)
 	u.add_argument("--name", required=True)
 	u.add_argument("--from", dest="source", default=BASE_SITE, help="the site to copy (default: the bench's clean preview site, made on first use)")
+	u.add_argument("--with", dest="with_", action="append", metavar="APP=PATH", help="run APP from this checkout instead of the bench's, for Python and the UI build (kept for later runs; APP= drops it)")
 	u.add_argument("--test-site", default="e2e.localhost", help="the clean preview site gets this site's apps, never its data")
 	lg = sub.add_parser("login")
 	lg.add_argument("--name", required=True)
