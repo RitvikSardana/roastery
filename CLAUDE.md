@@ -9,8 +9,9 @@ improving the factory, not for building a feature with it.
 | File | What it is | After a change |
 |---|---|---|
 | `skills/build/SKILL.md` | `/roastery:build`, the orchestrator's instructions: scoping, preflight, board, comment loop, PR chat, PRs | next factory session |
+| `skills/simplicity-review/SKILL.md` | `roastery:simplicity-review`: the over-engineering review the code lens loads | next run |
 | `skills/pr-loop/SKILL.md` | `/roastery:pr-loop`: one pass of CI plus any reviewer | next pass |
-| `.claude-plugin/` | `plugin.json` (name, the ponytail dependency) and `marketplace.json` (this repo is its own marketplace; it also lists ponytail and Frappe's skill repos, so one install brings them) | new sessions |
+| `.claude-plugin/` | `plugin.json` (name; no dependencies) and `marketplace.json` (this repo is its own marketplace; it also lists Frappe's skill repos, so one install brings them) | new sessions |
 | `plugins/roastery-frappe/` | the Frappe preset: no code, only dependencies on `roastery`, `frappe-skills` and `frappe-ui` (the last two are Frappe's repos, listed as plugins in `marketplace.json`) | new installs |
 | `assets/factory-workflow.js` | the Workflow template: build, review lenses, fix loop, integrate + architect, critic | next run |
 | `scripts/board.py` | board CLI and hub server (stdlib only), every board registers in `~/.roastery/hub.json` | `roastery restart` |

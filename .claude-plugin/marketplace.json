@@ -39,15 +39,6 @@
 				"./skills/frappe-ui"
 			],
 			"category": "development"
-		},
-		{
-			"name": "ponytail",
-			"description": "The ponytail plugin (github.com/DietrichGebert/ponytail): keeps agents to the simplest solution that works.",
-			"source": {
-				"source": "github",
-				"repo": "DietrichGebert/ponytail"
-			},
-			"category": "productivity"
 		}
 	]
 }

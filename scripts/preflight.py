@@ -179,12 +179,12 @@ def main():
 	p.add_argument("--app")
 	p.add_argument("--site", action="append", default=[])
 	p.add_argument("--url", action="append", default=[], help="desk and portal base URLs the e2e specs use")
-	p.add_argument("--skill", action="append", default=None, help="skills the agents load (default: the Frappe skills of the roastery-frappe preset, and ponytail-review)")
+	p.add_argument("--skill", action="append", default=None, help="skills the agents load (default: the Frappe skills of the roastery-frappe preset, and Roastery's simplicity-review)")
 	p.add_argument("--fix", action="store_true")
 	p.add_argument("--migrate", action="store_true")
 	p.add_argument("--watch", type=int, metavar="SECS")
 	a = p.parse_args()
-	a.skill = a.skill if a.skill is not None else ["frappe-skills:frappe-app-dev", "frappe-ui:frappe-ui", "frappe-skills:frappe-code-review", "ponytail:ponytail-review"]
+	a.skill = a.skill if a.skill is not None else ["frappe-skills:frappe-app-dev", "frappe-ui:frappe-ui", "frappe-skills:frappe-code-review", "roastery:simplicity-review"]
 	bench = os.path.realpath(os.path.expanduser(a.bench))
 	config = json.load(open(os.path.join(bench, "sites", "common_site_config.json")))
 

@@ -161,7 +161,7 @@ One command, in Claude Code. For Frappe apps:
 /plugin install roastery-frappe --marketplace RitvikSardana/roastery
 ```
 
-It installs Roastery, the Frappe skills its agents load, and ponytail. For any other project, install the core
+It installs Roastery and the Frappe skills its agents load. For any other project, install the core
 alone:
 
 ```
@@ -191,8 +191,6 @@ In a session in your project:
 This also starts the board when it is not running. `/roastery:build` is the only command there is to type: it
 runs `/roastery:pr-loop` for each pull request it opens.
 
-If you already have ponytail from its own marketplace, uninstall that copy, or its hook runs twice.
-
 To work on Roastery itself, clone it into your skills folder instead. Claude Code loads a plugin from there in
 place, so your changes apply at the next session:
 
@@ -216,12 +214,12 @@ You do not need this to use Roastery: `/roastery:build` starts the board itself.
 
 ## Skills it uses
 
-Roastery's agents load other skills while they work. All of them are plugins, so Claude Code installs them for you.
+Roastery's agents load skills while they work. The Frappe ones are plugins, so Claude Code installs them for you.
 Agents carry on without a skill that is missing.
 
 | Skill | Used by | Comes with | Source |
 |---|---|---|---|
-| `ponytail:ponytail-review` | The code reviewer | `roastery` | The [ponytail](https://github.com/DietrichGebert/ponytail) plugin |
+| `roastery:simplicity-review` | The code reviewer | `roastery` | In this repository, adapted from a skill by [DietrichGebert](https://github.com/DietrichGebert) (MIT) |
 | `loop` | The pull request loop | Claude Code | Built in |
 | `frappe-skills:frappe-app-dev` | Builders | `roastery-frappe` | [frappe/skills](https://github.com/frappe/skills) |
 | `frappe-skills:frappe-code-review` | The code reviewer | `roastery-frappe` | [frappe/skills](https://github.com/frappe/skills) |
@@ -230,9 +228,8 @@ Agents carry on without a skill that is missing.
 
 How the dependencies fit together:
 
-- `roastery` depends on `ponytail`.
+- `roastery` depends on nothing. It works alone.
 - `roastery-frappe` depends on `roastery`, `frappe-skills` and `frappe-ui`. It has no code of its own.
-- `ponytail` is its author's repository, listed as a plugin in this marketplace, so one install is enough.
 - `frappe-skills` and `frappe-ui` are Frappe's own repositories, listed as plugins in this marketplace. Claude Code
   clones them from Frappe, so they update when Frappe updates them. `frappe-skills` brings all of Frappe's skills,
   not only the two Roastery uses.

@@ -7,8 +7,5 @@
 	},
 	"homepage": "https://github.com/RitvikSardana/roastery",
 	"repository": "https://github.com/RitvikSardana/roastery",
-	"license": "MIT",
-	"dependencies": [
-		"ponytail"
-	]
+	"license": "MIT"
 }
