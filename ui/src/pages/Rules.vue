@@ -42,7 +42,7 @@
 							<span class="block break-words text-base text-ink-gray-8 [&_code]:rounded-1 [&_code]:bg-surface-gray-2 [&_code]:px-1 [&_code]:text-sm" v-html="mdLine(r.text)" />
 							<span class="mt-0.5 block text-xs text-ink-gray-5">{{ r.by === "factory" ? "Saved by the roastery" : "Added by you" }} · {{ ago(r.at) }}</span>
 						</button>
-						<Switch class="mt-1.5" size="sm" :model-value="!r.off" :aria-label="`Rule is ${r.off ? 'off' : 'on'}: ${r.text}`" @update:model-value="(on) => send({ action: 'edit', id: r.id, off: !on })" />
+						<Switch class="ml-3 mr-1 mt-1.5 flex-none" size="sm" :model-value="!r.off" :aria-label="`Rule is ${r.off ? 'off' : 'on'}: ${r.text}`" @update:model-value="(on) => send({ action: 'edit', id: r.id, off: !on })" />
 						<Button icon="lucide-pencil" aria-label="Edit" variant="ghost" size="sm" @click="edit(r)" />
 						<Button icon="lucide-trash-2" aria-label="Remove" variant="ghost" size="sm" @click="removing = r" />
 					</div>
