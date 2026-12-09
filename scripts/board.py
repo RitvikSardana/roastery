@@ -810,11 +810,13 @@ HIDDEN_BENCHES = {os.path.expanduser("~/Dev/tap/taply-bench")}
 
 
 def benches():
-	"""Frappe benches under ~ (or FACTORY_SCAN), up to three levels down: the places a new feature can live."""
+	"""Frappe benches under ~ (or FACTORY_SCAN), up to three levels down: the places a new feature can live.
+	Never inside a Mac's media and system folders: listing them makes macOS ask for access to Photos, Music and more."""
 	root = os.path.expanduser(os.environ.get("FACTORY_SCAN", "~"))
 	found = []
-	for depth in range(1, 4):
-		for conf in glob.glob(os.path.join(root, *["*"] * depth, "sites", "common_site_config.json")):
+	tops = [d for d in os.listdir(root) if not d.startswith(".") and d not in ("Pictures", "Music", "Movies", "Library", "Public", "Applications")] if os.path.isdir(root) else []
+	for top, depth in ((t, d) for t in tops for d in range(3)):
+		for conf in glob.glob(os.path.join(root, glob.escape(top), *["*"] * depth, "sites", "common_site_config.json")):
 			bench = os.path.dirname(os.path.dirname(conf))
 			apps = os.path.join(bench, "apps")
 			if os.path.isdir(apps) and os.path.realpath(bench) not in {os.path.realpath(h) for h in HIDDEN_BENCHES}:
