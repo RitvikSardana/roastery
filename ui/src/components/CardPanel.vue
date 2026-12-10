@@ -181,6 +181,7 @@
 			</Transition>
 			</div>
 
+			<SessionGone v-if="!live" class="mx-5 mb-3" :fid="fid" @changed="emit('changed')" />
 			<form
 				class="flex flex-none flex-col gap-2 border-t border-outline-gray-1 px-5 py-4"
 				:class="dragging && 'bg-surface-gray-1'"
@@ -269,6 +270,7 @@ import { Badge, Button, Select, Textarea, Tooltip, toast } from "frappe-ui";
 
 import Interview from "./Interview.vue";
 import Lightbox from "./Lightbox.vue";
+import SessionGone from "./SessionGone.vue";
 import { useAttachments } from "../attachments.js";
 import { COLUMN_ICONS, ago, author, elapsed, md, pace, post, toDate, tone, who } from "../data.js";
 
@@ -278,6 +280,7 @@ const props = defineProps({
 	columns: { type: Array, required: true },
 	run: { type: Object, default: null }, // the board's { state, status }
 	asks: { type: Array, default: () => [] }, // open `board.py ask` questions about this card
+	live: { type: Boolean, default: true }, // the board's session, which reads a comment, is running
 });
 const emit = defineEmits(["close", "changed"]);
 

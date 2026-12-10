@@ -52,14 +52,15 @@
 					<span class="flex-1">Not delivered yet: the roaster stopped before reading this. The board wakes it within a minute or two.</span>
 					<Button label="Nudge" icon-left="lucide-hand" size="sm" variant="subtle" :loading="nudging" @click="nudge" />
 				</div>
-				<div v-else-if="open && thread.at(-1)?.by === 'user'" class="flex items-center gap-2 text-sm text-ink-gray-5" role="status">
-					<LoadingIndicator class="size-3.5" /> {{ live ? (compacting ? `${compactLine} Back in a minute or two.` : replying) : "The roaster's gone cold: no roastery session is on this board to reply. Continue planning from the board." }}
+				<div v-else-if="open && thread.at(-1)?.by === 'user' && live" class="flex items-center gap-2 text-sm text-ink-gray-5" role="status">
+					<LoadingIndicator class="size-3.5" /> {{ compacting ? `${compactLine} Back in a minute or two.` : replying }}
 				</div>
 				<div v-if="!open" class="rounded-4 bg-surface-blue-1 px-3 py-2 text-sm text-ink-gray-9">
 					<span class="font-medium">You answered:</span> <span class="whitespace-pre-wrap">{{ question.a }}</span>
 				</div>
 			</div>
 
+			<SessionGone v-if="open && !live" class="mx-5" :fid="fid" @changed="emit('changed')" />
 			<form v-if="open" class="panel-content flex-none px-5 pb-4 pt-2" @submit.prevent="send">
 				<div class="flex flex-col rounded-6 border bg-surface-base shadow-sm transition-colors focus-within:border-outline-gray-4">
 					<Textarea
@@ -90,6 +91,7 @@ const replying = ["Roasting a reply…", "Grinding out an answer…", "Pulling a
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { Button, LoadingIndicator, Textarea, toast } from "frappe-ui";
 
+import SessionGone from "./SessionGone.vue";
 import { ago, md, post } from "../data.js";
 
 const props = defineProps({

@@ -61,7 +61,7 @@
 				<span class="lucide-message-circle size-4" aria-hidden="true" />
 				<template v-if="q.thread?.length">
 					<span class="font-medium">{{ q.thread.length }} {{ q.thread.length === 1 ? "message" : "messages" }}</span>
-					<span class="text-ink-gray-4">{{ q.open && q.thread.at(-1).by === "user" ? "· waiting for the roastery" : `· last ${ago(q.thread.at(-1).at)}` }}</span>
+					<span class="text-ink-gray-4">{{ q.open && q.thread.at(-1).by === "user" ? (live ? "· waiting for the roastery" : "· session stopped") : `· last ${ago(q.thread.at(-1).at)}` }}</span>
 				</template>
 				<template v-else>Discuss this</template>
 			</button>

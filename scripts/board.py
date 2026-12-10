@@ -1968,6 +1968,8 @@ class Handler(BaseHTTPRequestHandler):
 					if not q or not text:
 						return self.reply(409 if not q else 400, {"error": "that question is already answered" if not q else "write a message"})
 					q.setdefault("thread", []).append({"by": "user", "text": text[:5000], "at": now(), "open": True})
+					if not live(root, data):  # as a chat message: nobody is here to read it, so start the session (or carry it on)
+						revive(root, data)
 					touch(data)
 					return self.reply(200, {"question": q})
 				if m.group(2) == "resume":  # every answer is in and no session is left to read them

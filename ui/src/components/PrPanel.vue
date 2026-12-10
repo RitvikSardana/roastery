@@ -211,6 +211,7 @@
 				</template>
 			</div>
 
+			<SessionGone v-if="tab === 'chat' && gone" class="mx-5" :fid="fid" :body="pr.session ? { [kind]: pr.key } : {}" @changed="emit('changed')" />
 			<form
 				v-if="tab === 'chat'"
 				class="panel-content relative flex-none px-5 pb-4 pt-2"
@@ -277,6 +278,7 @@ import { Badge, Button, LoadingIndicator, Switch, TabList, TabTrigger, Tabs, Tex
 import ChatSteps from "./ChatSteps.vue";
 import Lightbox from "./Lightbox.vue";
 import PrFiles from "./PrFiles.vue";
+import SessionGone from "./SessionGone.vue";
 import { useChatHistory } from "../chat.js";
 import { useNudge } from "../nudge.js";
 import { useAttachments } from "../attachments.js";
@@ -290,6 +292,7 @@ const props = defineProps({
 	step: { type: Object, default: null }, // the session's current tool call, from session_step in board.py
 	idle: { type: Boolean, default: false }, // the session is up but nothing waits on the board: Nudge wakes it
 	compacting: { type: Boolean, default: false }, // the session is compacting its context, quiet for a minute or two
+	boardLive: { type: Boolean, default: true }, // the board's session is running
 	permit: { type: Boolean, default: false }, // the session waits on a permission prompt, answered at the top of the board
 	turn: { type: Boolean, default: false }, // the session replied here and is still in that turn (mid_turn in board.py)
 	master: { type: Boolean, default: false }, // `pr` is a master: a chat with its own session and no PR, so no Activity tab
@@ -297,6 +300,8 @@ const props = defineProps({
 const emit = defineEmits(["close", "open-card", "open-pr", "changed"]);
 // the session that answers this chat: the PR's own when it has one (pr.session, from session_state in board.py), else the board's
 const sess = computed(() => props.pr.session || { step: props.step, turn: props.turn, idle: props.idle, compacting: props.compacting, permit: props.permit });
+// the reader of this chat is not running: its own session when it has one, else the board's
+const gone = computed(() => (props.pr.session ? props.pr.session.live === false : !props.boardLive));
 const kind = props.master ? "master" : "pr"; // the routes are pr-chat and master-chat, pr-stop and master-stop
 const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"), () => (props.pr.session ? { [kind]: props.pr.key } : {}));
 
