@@ -237,7 +237,8 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
 ### The user's rules and decisions
 
 The session compacts often and loses what the user said in chat, so both live on the board:
-- **Read them** at session start and again after every compaction: `cli rule --list --scope <the feature's apps,
+- **Read them** at session start, again after every compaction, and again before each push (the user switches a
+  rule on or off on the Rules page while you work; a rule that is no longer listed no longer applies): `cli rule --list --scope <the feature's apps,
   comma-separated>` and `cli note --board $B --list`. Follow the rules in your own work too (plans, answers, PR
   titles and descriptions). Never ask again what a note already decides.
 - **Save a rule** when the user says "add a rule", "always…", "never…" or "this is a repeated mistake", or corrects
@@ -345,7 +346,8 @@ spinner, so a chat fix takes minutes, not twenty:
   starting with `! `. The chat puts a **Run in terminal** button under it, and the result comes back as a chat
   message, so carry on from that. A push you may not make yourself (a reviewer's rule, auto mode) goes on one line,
   exactly `! cd <repo> && python3 <board.py> push --board $B --key <k>`: the chat puts a **Push** button under it,
-  which pushes with no terminal, and the result comes back the same way.
+  which pushes with no terminal, and the result comes back the same way. Give this line every time a push is
+  blocked, the reviewer's tool failing included: never end on "I did not push" without it.
 
 A fix that changes
 UI also updates the UI matrix (**The UI matrix is never stale**, above) before the push. Answer in the chat with

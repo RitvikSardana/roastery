@@ -34,6 +34,7 @@ Run it in a checkout of the PR's branch at its HEAD with no other local changes 
 
 - Follow the tool's own instructions for a review: an MCP server gives them when it connects, a skill in its text, a command in its help. Give it the upstream repo, not a fork.
 - A finding blocks when the tool says it blocks, or calls it a bug, an error or high severity. When the tool forbids pushing on some finding, obey it: fix the finding, or report `needs-you` if you think it is wrong. Never push around it.
+- The tool itself fails (an HTTP 500, a timeout, an upload that never finishes): that is not a finding. Try once more, then stop. Do not push, and do not try again on later passes of the same HEAD. Report `needs-you` with the error in one line, and say the user can push it themselves; from a Roastery board, put the push command in the chat so the **Push** button shows (the build skill gives its exact form).
 - Nothing goes to GitHub unless the tool's own flow or the user says so.
 - Keep the link or id of each review for the report.
 
