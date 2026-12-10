@@ -688,14 +688,15 @@ function tick() {
 	rafId = requestAnimationFrame(tick);
 }
 
-// Move the slot to where the pointer is. Counting only the OTHER cards makes it a no-op when nothing changed
+// Move the slot to where the pointer is, inside the card's own column only (the roastery's work sets the column,
+// see the move handler in board.py). Counting only the OTHER cards makes it a no-op when nothing changed
 // and stops it flip-flopping between two neighbours.
 function updateDropSlot() {
 	columns.value.forEach((col, ci) => {
 		const el = columnRefs[ci]?.viewportElement;
 		if (!el) return;
 		const rect = el.getBoundingClientRect();
-		if (pointer.x < rect.left || pointer.x > rect.right) return;
+		if (col !== drag.from.col || pointer.x < rect.left || pointer.x > rect.right) return;
 		drag.overCol = ci;
 		let index = 0;
 		for (const card of el.querySelectorAll("[data-card]:not([data-dragging])")) {

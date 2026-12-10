@@ -2015,7 +2015,10 @@ class Handler(BaseHTTPRequestHandler):
 						card["column"] = column(body["column"])
 					result = {"comment": row, "column": card["column"]}
 				else:
-					card["column"] = column(body.get("column"))
+					# by hand a card only changes place inside its column: the column says what the roastery's work
+					# did, and a hand move would tell no agent anything. A comment is how the user sends a card back.
+					if column(body.get("column")) != card["column"]:
+						raise LookupError("The roastery moves cards between columns as it works. To send a card back, comment on it")
 					# the board UI drops a card at a spot: before the index-th other card of that column
 					if isinstance(body.get("index"), int):
 						others = [c for c in data["cards"] if c["column"] == card["column"] and c is not card]

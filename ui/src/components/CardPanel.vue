@@ -22,7 +22,7 @@
 						</span>
 					</div>
 				</div>
-				<Select :model-value="card.column" :options="columnOptions" class="w-36 flex-none" aria-label="Move card to" @update:model-value="move" />
+				<Badge :label="card.column" size="lg" class="flex-none" />
 				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
 			</header>
 
@@ -508,13 +508,4 @@ async function sendPin() {
 	}
 }
 
-async function move(column) {
-	if (!column || column === props.card.column) return;
-	try {
-		await post(props.fid, "move", { id: props.card.id, column });
-		emit("changed");
-	} catch (e) {
-		toast.error(e.message);
-	}
-}
 </script>

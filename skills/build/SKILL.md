@@ -217,7 +217,8 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
   screenshots, the activity (agent tags and comment threads) and a comment box. The user can attach, paste or drop
   images on a comment, or open a screenshot and **click the spot that is wrong**: that pins a comment there, and
   agents get the screenshot with the spot circled plus its coordinates. A comment moves the card (to Feedback by
-  default) and waits for an agent. `?card=<id>` opens a card directly. Cards drag between columns.
+  default) and waits for an agent. `?card=<id>` opens a card directly. By hand a card only drags to a new place inside its column; your work
+  sets its column.
 - **Live status.** Agents run `start` when they begin (the card pulses with their name) and exactly one `tag` when
   they end (a retried agent replaces its own tag). You keep `status` current at each phase.
 - **Screenshots.** Builders, UI reviewers and fixers attach them with `shot`, captioned
