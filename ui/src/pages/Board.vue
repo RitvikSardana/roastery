@@ -453,7 +453,7 @@ function prOption(p) {
 		submenu: [
 			{ label: "Open chat", icon: "lucide-message-square", onClick: () => openPr(p.key) },
 			p.url && { label: "Open on GitHub", icon: "lucide-external-link", onClick: () => openUrl(p.url) },
-			p.branch && !["merged", "closed"].includes(p.state) && { label: "Preview site", icon: "lucide-monitor-play", onClick: () => openUrl(`/preview/${props.fid}/${p.key}`) },
+			p.branch && (p.state !== "planned" || p.number) && !["merged", "closed"].includes(p.state) && { label: "Preview site", icon: "lucide-monitor-play", onClick: () => openUrl(`/preview/${props.fid}/${p.key}`) },
 			p.state === "draft" && !p.undraft && prBuilt(p) && { label: "Mark ready for review", icon: "lucide-check", onClick: () => markPrReady(p) },
 		].filter(Boolean),
 	};
