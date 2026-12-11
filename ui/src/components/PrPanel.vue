@@ -15,7 +15,7 @@
 				<div class="min-w-0 flex-1">
 					<h2 class="text-lg font-semibold leading-snug text-ink-gray-9">{{ prLabel(pr) }}</h2>
 				</div>
-				<Button v-if="pr.branch && (pr.state !== 'planned' || pr.number)" label="Preview" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
+				<Button v-if="pr.branch && (pr.state !== 'planned' || pr.number)" label="Preview this PR" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
 				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
 				<Button
 					class="max-sm:hidden"

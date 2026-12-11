@@ -6,7 +6,7 @@
 				<Button v-if="data?.final_plan || data?.plan" icon="lucide-scroll-text" aria-label="Plan" variant="ghost" @click="planOpen = true" />
 				<Button icon="lucide-chart-column" aria-label="Agent stats" variant="ghost" @click="statsOpen = true" />
 				<Button icon="lucide-list-checks" aria-label="Decisions" variant="ghost" @click="notesOpen = true" />
-				<Button v-if="preview" icon="lucide-monitor-play" aria-label="Open preview site" variant="ghost" @click="openUrl(preview.url)" />
+				<Button v-if="preview" icon="lucide-monitor-play" aria-label="Preview the whole feature" variant="ghost" @click="openUrl(preview)" />
 				<Button v-if="canReady" icon="lucide-git-pull-request-arrow" :aria-label="createLabel" variant="solid" @click="readyOpen = true" />
 			</div>
 		</template>
@@ -30,7 +30,7 @@
 		<div v-if="data" class="flex flex-none items-center gap-3">
 			<Button v-if="data.final_plan || data.plan" label="Plan" icon-left="lucide-scroll-text" variant="subtle" size="sm" @click="planOpen = true" />
 			<Button label="Stats" icon-left="lucide-chart-column" variant="subtle" size="sm" @click="statsOpen = true" />
-			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" :title="preview.url" @click="openUrl(preview.url)" />
+			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" title="One site with every change of this feature" @click="openUrl(preview)" />
 			<Dropdown
 				:button="{ label: parked ? `Docs · ${parked}` : 'Docs', iconLeft: 'lucide-file-text', iconRight: 'lucide-chevron-down', variant: 'subtle', size: 'sm' }"
 				:options="[{ label: parked ? `Decisions · ${parked} parked` : 'Decisions', icon: 'lucide-list-checks', onClick: () => (notesOpen = true) }, ...reviewLinks, ...(data.live ? [{ label: 'Show terminal', icon: 'lucide-square-terminal', onClick: () => showTerminal() }] : [])]"
@@ -374,8 +374,9 @@ const crumbs = computed(() => [{ label: "Features", route: "/" }, { label: data.
 const isPr = (l) => /\/pull\/\d+/.test(l.url);
 const LINK_ICONS = { Architecture: "lucide-network", "UI matrix": "lucide-layout-grid" };
 const openUrl = (url) => window.open(url, "_blank", "noopener");
-// The preview site of the branch (`cli link --label Preview`) gets its own button, not a Docs entry
-const preview = computed(() => (data.value?.links || []).find((l) => l.label === "Preview"));
+// One site with every app of the feature on its feature branch, built by the hub on the first click; a link a
+// session recorded as Preview (`cli link --label Preview`) wins. A PR's own preview is in its menu
+const preview = computed(() => (data.value?.links || []).find((l) => l.label === "Preview")?.url || (data.value?.cards?.length ? `/preview/${props.fid}` : null));
 const reviewLinks = computed(() => {
 	const links = (data.value?.links || []).filter((l) => !isPr(l) && l.label !== "Preview");
 	const local = { "architecture.html": "Architecture", "ui-matrix.html": "UI matrix" };
@@ -458,7 +459,7 @@ function prOption(p) {
 		submenu: [
 			{ label: "Open chat", icon: "lucide-message-square", onClick: () => openPr(p.key) },
 			p.url && { label: "Open on GitHub", icon: "lucide-external-link", onClick: () => openUrl(p.url) },
-			p.branch && (p.state !== "planned" || p.number) && !["merged", "closed"].includes(p.state) && { label: "Preview site", icon: "lucide-monitor-play", onClick: () => openUrl(`/preview/${props.fid}/${p.key}`) },
+			p.branch && (p.state !== "planned" || p.number) && !["merged", "closed"].includes(p.state) && { label: "Preview this PR alone", icon: "lucide-monitor-play", onClick: () => openUrl(`/preview/${props.fid}/${p.key}`) },
 			p.state === "draft" && !p.undraft && prBuilt(p) && { label: "Mark ready for review", icon: "lucide-check", onClick: () => markPrReady(p) },
 		].filter(Boolean),
 	};

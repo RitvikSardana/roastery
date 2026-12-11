@@ -615,7 +615,10 @@ ran the tests around the change and moved the card to Done or Blocked. So this s
    - Run another factory round on that list with the same template, cards = groups. Repeat until green or the user
      stops it.
 6. The critic's gaps become the next run's cards. Ask the user before starting a new round of gaps.
-7. **Preview site.** Every PR on the board with a branch has a Preview button: the hub builds the branch's preview
+7. **Preview site.** The board's own Preview button shows the whole feature in one site (`/preview/<fid>` on the
+   hub): every app of the feature on its feature branch, which is its one open PR, else the branch its bench checkout
+   is on. Point the user there first. Every PR on the board with a branch also has its own Preview button, for that
+   PR alone: the hub builds the branch's preview
    on the first click (`scripts/preview.py`: a worktree of the branch, its UI built, a copy of the bench's clean
    `preview-base.localhost` (the test site's apps, set up, no records; made on first use) migrated, served on its own port to the tailnet), then each click logs the user in as Administrator. It follows
    the branch: a click after a push updates it. Once the tests are green, build it yourself so the first click is
@@ -639,7 +642,7 @@ ran the tests around the change and moved the card to Done or Blocked. So this s
    - what shipped, per card;
    - test numbers (passed, failed, skipped);
    - what is still open and why;
-   - what to try first on the preview (one line per card); it opens from the PR's Preview button;
+   - what to try first on the preview (one line per card); it opens from the board's Preview button;
    - the board link and the two Artifact links.
 
 ## Scaling

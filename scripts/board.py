@@ -1120,11 +1120,89 @@ def revive(root, data, who=None):
 	return holder["started"]
 
 
-def start_preview(name, bench, app, branch):
+def slug(text):
+	return re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]", "-", text.lower()))[:61].strip("-")
+
+
+def git_out(repo, *args):
+	return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True).stdout.strip()
+
+
+def pr_app(root, pr, data=None):
+	"""The app a PR changes: its repo, else the one in its URL, else the project's (the board's first app when the
+	project is the bench itself)."""
+	project = project_of(root)
+	own = os.path.basename(project) if os.path.basename(os.path.dirname(project)) == "apps" else ((data or {}).get("apps") or [os.path.basename(project)])[0]
+	return os.path.basename(pr.get("repo") or "") or (re.search(r"github\.com/[^/]+/([^/]+)/pull", pr.get("url") or "") or [None, own])[1]
+
+
+def bench_of(root):
+	bench = project_of(root)
+	while bench != "/" and not (os.path.isdir(os.path.join(bench, "sites")) and os.path.isdir(os.path.join(bench, "apps"))):
+		bench = os.path.dirname(bench)
+	return bench if bench != "/" else None
+
+
+def feature_preview(root, data, fid):
+	"""What the board's Preview shows: one site with every app of the feature on its feature branch. Returns
+	(name, bench, app, branch, {other app: its checkout}), or a line saying why not. An app's feature branch is its
+	one open PR (the top of a stack). With none or several (PRs not split yet, or two side by side) it is the branch
+	the bench's checkout is on, which is right while the feature builds and can be another feature's later. An app
+	whose PRs all merged runs from the bench as it is."""
+	import preview as pv
+
+	bench = bench_of(root)
+	if not bench:
+		return "Couldn't find this feature's bench."
+	prs = [p for p in data.get("prs", []) if p.get("branch")]
+	apps = [a for a in dict.fromkeys([*(data.get("apps") or []), *(pr_app(root, p, data) for p in prs), pr_app(root, {}, data)]) if os.path.exists(os.path.join(bench, "apps", a, ".git"))]
+	chosen = {}  # app -> (branch, the PR's key when it is one PR's branch)
+	for app in apps:
+		repo = os.path.join(bench, "apps", app)
+		mine = [p for p in prs if pr_app(root, p, data) == app]
+		open_ = [p for p in mine if p["state"] not in ("merged", "closed")]
+		tops = [p for p in open_ if not any(q.get("on") == p["key"] for q in open_)]
+		if len(tops) == 1 and git_out(repo, "rev-parse", "-q", "--verify", f"refs/heads/{tops[0]['branch']}"):
+			chosen[app] = (tops[0]["branch"], tops[0]["key"])
+		elif (open_ or not mine) and git_out(repo, "branch", "--show-current"):
+			chosen[app] = (git_out(repo, "branch", "--show-current"), None)
+	if not chosen:
+		return "Nothing to preview: no app of this feature has an open branch."
+	app = next((a for a in chosen if a != "frappe"), "frappe")
+	branch, key = chosen[app]
+	# one app, one PR: the feature's preview is that PR's, so they share a site
+	name = slug(f"{fid}-{key}" if len(chosen) == 1 and key else fid)
+	withs = {}
+	for other, (b, _) in chosen.items():
+		if other == app:
+			continue
+		repo = os.path.join(bench, "apps", other)
+		trees = re.findall(r"^worktree (.+)\n(?:.+\n)*?branch refs/heads/(.+)$", git_out(repo, "worktree", "list", "--porcelain"), re.M)
+		withs[other] = next((p for p, on in trees if on == b), None)
+		if not withs[other]:  # nothing has the branch checked out: the preview keeps its own copy, moved on each click
+			withs[other], tip = pv.path(name, "with", other), git_out(repo, "rev-parse", f"refs/heads/{b}")
+			if os.path.isdir(withs[other]):
+				git_out(withs[other], "checkout", "--force", "--detach", tip)
+			else:
+				git_out(repo, "worktree", "add", "--detach", "--force", withs[other], tip)
+	return name, bench, app, branch, withs
+
+
+def with_moved(state, withs=None):
+	"""Whether another app's checkout the preview runs from has new commits (or is new to it)."""
+	import preview as pv
+
+	try:
+		return pv.with_key({"with": state.get("with", {}) | (withs or {})}) != state.get("live_with", "")
+	except Exception:  # a checkout that is gone: the next build says so
+		return False
+
+
+def start_preview(name, bench, app, branch, withs=None):
 	import preview as pv
 
 	os.makedirs(pv.path(name), exist_ok=True)
-	return subprocess.Popen([sys.executable, pv.__file__, "up", "--bench", bench, "--app", app, "--branch", branch, "--name", name], stdout=open(pv.path(name, "up.out"), "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+	return subprocess.Popen([sys.executable, pv.__file__, "up", "--bench", bench, "--app", app, "--branch", branch, "--name", name, *(x for a, p in (withs or {}).items() for x in ("--with", f"{a}={p}"))], stdout=open(pv.path(name, "up.out"), "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
 
 
 def refresh_previews():
@@ -1142,7 +1220,7 @@ def refresh_previews():
 				if not pv.running(s):
 					continue
 				tip = subprocess.run(["git", "-C", os.path.join(s["bench"], "apps", s["app"]), "rev-parse", "-q", "--verify", f"refs/heads/{s['branch']}"], capture_output=True, text=True).stdout.strip()
-				if tip and tip != s.get("sha"):
+				if tip and (tip != s.get("sha") or with_moved(s)):
 					start_preview(s["name"], s["bench"], s["app"], s["branch"]).wait()
 					break
 		except Exception as e:  # never take the hub down over a preview
@@ -1779,7 +1857,7 @@ class Handler(BaseHTTPRequestHandler):
 			if path.startswith("/assets/"):
 				file = os.path.realpath(os.path.join(DIST, path.lstrip("/")))
 				return self.file(file) if file.startswith(DIST + os.sep) else self.reply(404, {"error": "not found"})
-			m = re.fullmatch(r"/preview/([a-z0-9-]+)/([A-Za-z0-9_.-]+)", path)
+			m = re.fullmatch(r"/preview/([a-z0-9-]+)(?:/([A-Za-z0-9_.-]+))?", path)
 			if m:
 				query = urlparse(self.path).query
 				return self.preview(m.group(1), m.group(2), "retry" in query, "current" in query)
@@ -2058,7 +2136,8 @@ class Handler(BaseHTTPRequestHandler):
 		self.end_headers()
 
 	def preview(self, fid, key, retry, current=False):
-		"""A PR's preview site (scripts/preview.py): built on the first click, then each click logs you in."""
+		"""A preview site (scripts/preview.py), built on the first click, then each click logs you in: a PR's own with
+		`key`, the whole feature's without."""
 		import html
 		import socket
 
@@ -2067,22 +2146,25 @@ class Handler(BaseHTTPRequestHandler):
 		root = board_for(fid)
 		with board(root, write=False) as data:
 			pr = next((p for p in data.get("prs", []) if p["key"] == key), None)
-		if not pr or not pr.get("branch"):
-			return self.page(404, "No preview", "This PR has no branch on the board yet.")
-		project = project_of(root)
-		app = (re.search(r"github\.com/[^/]+/([^/]+)/pull", pr.get("url") or "") or [None, os.path.basename(project)])[1]
-		bench = project
-		while bench != "/" and not (os.path.isdir(os.path.join(bench, "sites")) and os.path.isdir(os.path.join(bench, "apps", app))):
-			bench = os.path.dirname(bench)
-		if bench == "/":
-			return self.page(404, "No preview", f"Couldn't find the bench with {app} for {html.escape(project)}.")
-		name = re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]", "-", f"{fid}-{key}".lower()))[:61].strip("-")
+		if key is None:
+			plan = feature_preview(root, data, fid)
+			if isinstance(plan, str):
+				return self.page(404, "No preview", html.escape(plan))
+			name, bench, app, branch, withs = plan
+			title = data.get("feature") or fid
+		else:
+			if not pr or not pr.get("branch"):
+				return self.page(404, "No preview", "This PR has no branch on the board yet.")
+			app, bench, branch, withs = pr_app(root, pr, data), bench_of(root), pr["branch"], {}
+			if not bench or not os.path.isdir(os.path.join(bench, "apps", app)):
+				return self.page(404, "No preview", f"Couldn't find the bench with {app} for {html.escape(project_of(root))}.")
+			name = slug(f"{fid}-{key}")
+			title = f"PR #{pr['number']} {pr.get('title', '')}" if pr.get("number") else pr.get("title", key)
 		state = pv.load(name)
-		tip = subprocess.run(["git", "-C", os.path.join(bench, "apps", app), "rev-parse", "-q", "--verify", f"refs/heads/{pr['branch']}"], capture_output=True, text=True).stdout.strip()
+		tip = git_out(os.path.join(bench, "apps", app), "rev-parse", "-q", "--verify", f"refs/heads/{branch}")
 		building = state.get("status") == "building" and pv.alive(state.get("upid"))
-		title = f"PR #{pr['number']} {pr.get('title', '')}" if pr.get("number") else pr.get("title", key)
 		serving = pv.running(state)
-		if serving and (current or not building and (not tip or state.get("sha") == tip)):
+		if serving and (current or not building and (not tip or state.get("sha") == tip) and not with_moved(state, withs)):
 			# the page's own host: the Mac's ssh tunnel forwards the preview ports (8100-8109) to localhost too
 			host = self.headers.get("Host", "").rsplit(":", 1)[0] or socket.gethostname()
 			r = subprocess.run([sys.executable, pv.__file__, "login", "--name", name, "--host", host], capture_output=True, text=True)
@@ -2097,14 +2179,14 @@ class Handler(BaseHTTPRequestHandler):
 		if state.get("status") == "failed" and not retry and not building:
 			return self.page(500, f"Preview of {title} failed", f"<pre>{html.escape(state.get('error', ''))}</pre><p>Log: {html.escape(pv.path(name, 'up.log'))}</p><p><a href=\"?retry=1\">Try again</a></p>{old}")
 		if not building:
-			start_preview(name, bench, app, pr["branch"])
+			start_preview(name, bench, app, branch, withs)
 			time.sleep(1)
 			state = pv.load(name)
 		if state.get("sha"):
 			heading, note = f"Updating the preview of {title}", f"<p>Moving it to the branch's latest commit{f' ({tip[:9]})' if tip else ''}; this page opens it when it's ready.</p>"
 		else:
 			heading, note = f"Preparing the preview of {title}", "<p>The first time takes about two minutes: the branch's UI is built and a copy of the test site is migrated.</p>"
-		return self.page(200, heading, f"<p>{html.escape(state.get('step') or 'Starting')}…</p>{note}{old}", refresh=f"/preview/{fid}/{key}")
+		return self.page(200, heading, f"<p>{html.escape(state.get('step') or 'Starting')}…</p>{note}{old}", refresh=f"/preview/{fid}/{key}" if key else f"/preview/{fid}")
 
 	def page(self, status, title, body, refresh=None):
 		import html
