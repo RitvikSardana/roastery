@@ -1449,10 +1449,7 @@ def retry_failed():
 					if not err and wake((root, who), unread[who], unread[who] is not None and session_idle(root, who), time.time()):
 						nudge_session(root, who, auto=True)
 					if retry_due((root, who), err and not err["login"], time.time()):
-						pane = pane_of(root, who)
-						subprocess.run(["tmux", "send-keys", "-t", pane, "-l", "The last turn stopped on an error from Claude Code, not from your work. Carry on from where you stopped."])
-						time.sleep(0.3)
-						subprocess.run(["tmux", "send-keys", "-t", pane, "Enter"])
+						tell(pane_of(root, who), CARRY_ON)
 		except Exception as e:  # never take the hub down over a retry
 			print(f"retry: {e}", flush=True)
 
@@ -1667,9 +1664,22 @@ def session_idle(root, who=None):
 	return not any(here in line and mine(line) and os.path.basename(line.split()[1]).startswith("python") for line in waiting.splitlines() if len(line.split()) > 1)
 
 
+CARRY_ON = "The last turn stopped on an error from Claude Code, not from your work. Carry on from where you stopped."
+
+
+def tell(pane, say):
+	"""Type a line into a session's pane and send it."""
+	subprocess.run(["tmux", "send-keys", "-t", pane, "-l", say])
+	time.sleep(0.3)
+	subprocess.run(["tmux", "send-keys", "-t", pane, "Enter"])
+
+
 def nudge_session(root, who=None, auto=False):
 	"""Tell an idle session on this board to pick up what waits for it. Returns an error or None. `auto`: the hub
 	does it by itself (wake), not the user's Nudge button."""
+	err = session_error(session_tail(root, who))
+	if err and not err["login"] and not auto:  # the Try again button of a failed turn: the same words as the hub's own retry
+		return tell(pane_of(root, who), CARRY_ON)
 	if not session_idle(root, who):
 		return "the roastery is already on it, or no session here can be nudged"
 	pane = pane_of(root, who)
@@ -1678,10 +1688,7 @@ def nudge_session(root, who=None, auto=False):
 		"(or its watcher) to pick it up, and keep it running while a question or message is open.")
 	if who:
 		say = f"{why} in your chat on the board at {root}: a message there waits for you. Run `{watch_cmd(root, who)}` in the background to pick it up, read it before you go on with other work, and keep the watcher running."
-	subprocess.run(["tmux", "send-keys", "-t", pane, "-l", say])
-	time.sleep(0.3)
-	subprocess.run(["tmux", "send-keys", "-t", pane, "Enter"])
-	return None
+	return tell(pane, say)
 
 
 def watched(root, who=None):

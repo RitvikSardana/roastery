@@ -125,7 +125,11 @@
 						<span class="lucide-circle-pause size-3.5" aria-hidden="true" />{{ errorOn.name }} stopped
 					</div>
 					<p class="break-words text-sm text-ink-gray-8">{{ errorOn.error.text }}</p>
-					<p class="text-sm text-ink-gray-5">{{ errorOn.error.login ? "Log in again in its terminal, then send it a message." : "The board tells it to carry on every few minutes, so it continues by itself once this is over." }}</p>
+					<p class="text-sm text-ink-gray-5">{{ errorOn.error.login ? "Log in again in its terminal, then send it a message." : "The board tells it to carry on every few minutes by itself. Try again does it now." }}</p>
+					<div class="mt-2 flex gap-2">
+						<Button v-if="!errorOn.error.login" label="Try again" icon-left="lucide-rotate-cw" variant="solid" :loading="nudging" @click="nudge" />
+						<Button label="Show terminal" icon-left="lucide-square-terminal" variant="ghost" @click="showTerminal(errorOn.body)" />
+					</div>
 				</div>
 			</div>
 			<!-- the session died (a reboot, a closed terminal) with work still waiting: one click brings it back -->
@@ -327,6 +331,7 @@ import QuestionThread from "../components/QuestionThread.vue";
 import ReadyDialog from "../components/ReadyDialog.vue";
 import StatsDialog from "../components/StatsDialog.vue";
 import { COLUMN_ICONS, COMPACTING_TIP, PR_STATE, STATE_THEME, compactingLine, isMobile, pageTitle, post, prLabel, usePoll } from "../data.js";
+import { useNudge } from "../nudge.js";
 const compacting = compactingLine();
 
 const props = defineProps({ fid: { type: String, required: true } });
@@ -547,6 +552,7 @@ const sessions = computed(() => [
 ]);
 const permitOn = computed(() => sessions.value.find((s) => s.permit));
 const errorOn = computed(() => sessions.value.find((s) => s.error));
+const { nudging, nudge } = useNudge(() => props.fid, () => poll.reload(), () => errorOn.value?.body || {});
 const stoppedOn = computed(() => sessions.value.find((s) => s.stopped));
 const reviving = ref(false);
 const reviveError = ref("");
