@@ -1367,7 +1367,7 @@ def session_tail(root, who=None):
 def session_error(tail):
 	"""What ended the session's last turn when Claude Code could not reach the model: a usage limit, a lost connection,
 	an expired login. {"text": Claude Code's own line, "login": only /login fixes it}, or None once the session works again."""
-	if not tail or tail[0].get("status") != "idle":
+	if not tail or tail[0].get("status") not in ("idle", "shell"):  # shell: the turn ended, background shells still run
 		return None
 	for line in reversed(tail[2]):
 		try:
@@ -1654,7 +1654,7 @@ def session_idle(root, who=None):
 	it), so what the user writes there sits unread until something nudges it."""
 	try:
 		# session_status follows the pane to Claude, also when the hub's start script is the pane's process
-		if (session_status(root, who) or {}).get("status") != "idle":
+		if (session_status(root, who) or {}).get("status") not in ("idle", "shell"):  # shell: the turn ended, background shells still run
 			return False
 		waiting = subprocess.run(["pgrep", "-af", r"board\.py (ask|watch)"], capture_output=True, text=True, timeout=5).stdout
 	except (OSError, ValueError, subprocess.SubprocessError):
