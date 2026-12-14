@@ -2050,9 +2050,13 @@ class Handler(BaseHTTPRequestHandler):
 				if m.group(2) == "discuss":  # the user talks a question through; it stays open
 					q = next((q for q in data.get("interview", []) if q["qid"] == body.get("qid") and "a" not in q), None)
 					text = str(body.get("text", "")).strip()
-					if not q or not text:
+					images = decode_images(body.get("images"))
+					if not q or not (text or images):
 						return self.reply(409 if not q else 400, {"error": "that question is already answered" if not q else "write a message"})
-					q.setdefault("thread", []).append({"by": "user", "text": text[:5000], "at": now(), "open": True})
+					row = {"by": "user", "text": text[:5000], "at": now(), "open": True}
+					if images:
+						row["images"] = save_images(root, f"shots/interview/{re.sub(r'[^A-Za-z0-9_-]', '-', q['qid'])}-t{len(q.get('thread', [])) + 1}", images)
+					q.setdefault("thread", []).append(row)
 					if not live(root, data):  # as a chat message: nobody is here to read it, so start the session (or carry it on)
 						revive(root, data)
 					touch(data)
@@ -2588,7 +2592,9 @@ def run(a):
 							if m.get("open"):
 								m["dispatched"] = True
 					touch(data)
-				print(json.dumps({"discuss": [{"qid": x["qid"], "question": x["q"], "thread": x["thread"]} for x in talk],
+				# Read the images: the user attached them to the message
+				full = lambda m: {**m, "images": [os.path.join(os.path.abspath(a.board), i) for i in m["images"]]} if m.get("images") else m
+				print(json.dumps({"discuss": [{"qid": x["qid"], "question": x["q"], "thread": [full(m) for m in x["thread"]]} for x in talk],
 					"next": "reply in each thread with `board.py discuss --board B --qid Q --text ...`, then run this ask again"}, indent=1))
 				return
 			# Read these: the user attached them to the answer

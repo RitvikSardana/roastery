@@ -43,7 +43,12 @@
 							<span class="font-medium text-ink-gray-9">{{ m.by === "user" ? "You" : "Roastery" }}</span>
 							<span class="text-xs text-ink-gray-4" :title="m.at">{{ ago(m.at) }}</span>
 						</div>
-						<div class="prose prose-v3 max-w-none break-words text-sm text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
+						<div v-if="m.text" class="prose prose-v3 max-w-none break-words text-sm text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(m.text)" />
+						<div v-if="m.images?.length" class="mt-1 flex flex-wrap gap-2">
+							<button v-for="(img, n) in m.images" :key="img" type="button" class="rounded-3 focus-visible:ring-2 focus-visible:ring-outline-gray-3" @click="view(m.images.map((f) => ({ src: url(f), caption: 'Attached by you', sub: ago(m.at) })), n)">
+								<img :src="url(img)" alt="Attached image" class="h-24 rounded-3 border border-outline-gray-1 object-cover" loading="lazy" />
+							</button>
+						</div>
 						<div v-if="m.updated" class="mt-2 text-xs text-ink-gray-5">Updated the question: {{ m.updated.join(", ") }}</div>
 					</li>
 				</ol>
@@ -61,8 +66,16 @@
 			</div>
 
 			<SessionGone v-if="open && !live" class="mx-5" :fid="fid" @changed="emit('changed')" />
-			<form v-if="open" class="panel-content flex-none px-5 pb-4 pt-2" @submit.prevent="send">
+			<form v-if="open" class="panel-content flex-none px-5 pb-4 pt-2" @submit.prevent="send" @dragover.prevent @drop.prevent="addFiles($event.dataTransfer.files)">
 				<div class="flex flex-col rounded-6 border bg-surface-base shadow-sm transition-colors focus-within:border-outline-gray-4">
+					<div v-if="images.length" class="flex flex-wrap gap-2 px-3 pt-3">
+						<div v-for="(img, i) in images" :key="i" class="relative">
+							<button type="button" class="rounded-3 focus-visible:ring-2 focus-visible:ring-outline-gray-3" aria-label="View image" @click="view(images.map((src) => ({ src, caption: 'Not sent yet' })), i)">
+								<img :src="img" alt="Attachment" class="size-14 rounded-3 border border-outline-gray-2 object-cover" />
+							</button>
+							<Button class="absolute -right-2 -top-2" size="sm" variant="outline" icon="lucide-x" label="Remove image" @click="images.splice(i, 1)" />
+						</div>
+					</div>
 					<Textarea
 						v-model="text"
 						variant="ghost"
@@ -70,13 +83,17 @@
 						placeholder="Discuss this question"
 						aria-label="Message about this question"
 						@keydown.enter.exact.prevent="send"
+						@paste="paste"
 					/>
 					<div class="flex items-center gap-2 px-2 pb-2">
+						<input ref="picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="hidden" @change="pick" />
+						<Button icon="lucide-paperclip" variant="ghost" label="Attach images" tooltip="Attach images, or paste or drop them" @click="picker.click()" />
 						<span class="text-xs text-ink-gray-4 max-sm:hidden">Enter to send, Shift+Enter for a new line. Answer on the board.</span>
-						<Button class="ml-auto" type="submit" variant="solid" icon="lucide-arrow-up" label="Send" :loading="sending" :disabled="!text.trim()" />
+						<Button class="ml-auto" type="submit" variant="solid" icon="lucide-arrow-up" label="Send" :loading="sending" :disabled="!text.trim() && !images.length" />
 					</div>
 				</div>
 			</form>
+			<Lightbox v-model:index="viewIndex" :items="viewItems" />
 		</aside>
 	</div>
 </template>
@@ -91,7 +108,9 @@ const replying = ["Roasting a reply…", "Grinding out an answer…", "Pulling a
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { Button, LoadingIndicator, Textarea, toast } from "frappe-ui";
 
+import Lightbox from "./Lightbox.vue";
 import SessionGone from "./SessionGone.vue";
+import { useAttachments } from "../attachments.js";
 import { ago, md, post } from "../data.js";
 
 const props = defineProps({
@@ -108,6 +127,15 @@ const panel = ref(null);
 const scroller = ref(null);
 const text = ref("");
 const sending = ref(false);
+const picker = ref(null);
+const { images, addFiles, pick, paste } = useAttachments();
+const url = (file) => `/f/${props.fid}/${file}`;
+const viewItems = ref([]);
+const viewIndex = ref(null);
+function view(items, i) {
+	viewItems.value = items;
+	viewIndex.value = i;
+}
 const thread = computed(() => props.question.thread || []);
 const open = computed(() => props.question.a === undefined);
 
@@ -119,11 +147,12 @@ onMounted(() => {
 });
 
 async function send() {
-	if (!text.value.trim() || sending.value) return;
+	if ((!text.value.trim() && !images.value.length) || sending.value) return;
 	sending.value = true;
 	try {
-		await post(props.fid, "discuss", { qid: props.question.qid, text: text.value });
+		await post(props.fid, "discuss", { qid: props.question.qid, text: text.value, images: images.value });
 		text.value = "";
+		images.value = [];
 		emit("changed");
 	} catch (e) {
 		toast.error(e.message);
