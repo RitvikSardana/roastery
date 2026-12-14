@@ -1778,6 +1778,9 @@ def watched(root, who=None):
 		return False
 
 
+SAYS_TERMINAL = re.compile(r"\b(run|paste|type)\b[^.\n]*\bterminal\b", re.I)
+
+
 def bang_commands(text):
 	"""The `! command`s of a chat message, in order: each fenced block that starts with "! ", and each line outside
 	a fence that does (sessions forget the fence). PrPanel.vue's `runs` counts them the same way."""
@@ -1786,12 +1789,14 @@ def bang_commands(text):
 		block = (block or line).strip()
 		if block.startswith("! "):
 			out.append(re.sub(r"\s*\n\s*", " && ", re.sub(r"\\\n\s*", " ", block[2:].strip())))
+	if not out and SAYS_TERMINAL.search(text or ""):  # the session left out the "! ": every fenced block, and every line that is one `code` span
+		out = [re.sub(r"\s*\n\s*", " && ", (block or line).strip()) for block, line in re.findall(r"```[^\n]*\n(.*?)```|^\s*`([^`\n]+)`\s*$", text, re.S | re.M)]
 	return out
 
 
 def lacks_bang(text):
 	"""A reply that tells the user to run something in the terminal, with no `! command` for the chat to put a button under."""
-	return bool(re.search(r"\b(run|paste|type)\b[^.\n]*\bterminal\b", text or "", re.I)) and not bang_commands(text)
+	return bool(SAYS_TERMINAL.search(text or "")) and not bang_commands(text)
 
 
 def push_command(cmd, root, key):
@@ -1937,16 +1942,16 @@ class Handler(BaseHTTPRequestHandler):
 				req = urllib.request.Request(f"http://127.0.0.1:{self.server.server_address[1]}/api/f/{m.group(1)}/pr-chat", data=json.dumps({"key": key, "text": text}).encode(), headers={"Content-Type": "application/json"}, method="POST")
 				urllib.request.urlopen(req, timeout=10)  # as a chat message, so the session carries on from the result
 				return self.reply(200, {"ok": True}) if rc == 0 else self.reply(409, {"error": (tail.splitlines() or ["the push failed"])[-1][:300]})
-			if m.group(2) == "run":  # a terminal on this machine with the chat's command typed (`run` below); the user's Enter runs it
+			if m.group(2) == "run":  # a Mac opens a terminal with the chat's command typed (`run` below) and the user's Enter runs it; with no desktop the press runs it, out of sight in tmux
 				key, cid, n = str(body.get("key") or ""), str(body.get("cid") or ""), body.get("n")
 				if not (re.fullmatch(r"[A-Za-z0-9_.-]+", key) and re.fullmatch(r"m[0-9]+", cid) and isinstance(n, int)):
 					return self.reply(400, {"error": "bad request"})
 				script = os.path.join(root, f"run-{key}.sh")
 				with open(script, "w") as f:
-					f.write(f"#!/bin/zsh -il\nexec python3 {shlex.quote(os.path.abspath(__file__))} run --fid {m.group(1)} --key {key} --cid {cid} --n {n}\n")
+					f.write(f"#!/bin/zsh -il\n{'' if sys.platform == 'darwin' else 'export ROASTERY_RUN_GO=1\n'}exec python3 {shlex.quote(os.path.abspath(__file__))} run --fid {m.group(1)} --key {key} --cid {cid} --n {n}\n")
 				os.chmod(script, 0o755)
 				out = open_terminal(script, window=True)  # the user types in this one
-				return self.reply(500, out) if out.get("error") else self.reply(200, {"attach": f"tmux attach -t {out['tmux']}"} if out.get("tmux") else {})
+				return self.reply(500, out) if out.get("error") else self.reply(200, ({"attach": f"tmux attach -t {out['tmux']}"} if sys.platform == "darwin" else {"running": True}) if out.get("tmux") else {})
 			if m.group(2) == "key":  # a key into the session's terminal, under the screen the board shows (press)
 				with board(root, write=False) as data:
 					pass
@@ -2518,15 +2523,19 @@ def run(a):
 		n = int(a.n or 0)
 		if n >= len(cmds):
 			sys.exit("That command isn't in the chat any more.")
-		import readline
-		readline.set_startup_hook(lambda: readline.insert_text(cmds[n]))
-		print(f"From the roastery's message on {pr.get('title') or a.key}. Enter runs it here; edit it first, or Ctrl+C to cancel.")
-		try:
-			cmd = input("$ ").strip()
-		except (KeyboardInterrupt, EOFError):
-			return print("\nCancelled.")
-		finally:
-			readline.set_startup_hook()
+		if os.environ.get("ROASTERY_RUN_GO"):  # no desktop to show a prompt on: the press on the board was the go
+			cmd = cmds[n]
+			print(f"$ {cmd}")
+		else:
+			import readline
+			readline.set_startup_hook(lambda: readline.insert_text(cmds[n]))
+			print(f"From the roastery's message on {pr.get('title') or a.key}. Enter runs it here; edit it first, or Ctrl+C to cancel.")
+			try:
+				cmd = input("$ ").strip()
+			except (KeyboardInterrupt, EOFError):
+				return print("\nCancelled.")
+			finally:
+				readline.set_startup_hook()
 		if not cmd:
 			return
 		log = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"factory-run-{os.getpid()}.log")

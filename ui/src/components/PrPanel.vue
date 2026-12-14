@@ -340,10 +340,14 @@ const atBottom = ref(true);
 // Each `! command` in a factory reply (something the session can't run itself) gets a button under the reply: a
 // terminal opens with the command typed (board.py run), and the result comes back to this chat. A command is a
 // fenced block that starts with "! ", or a line outside a fence that does: the same count as board.py bang_commands.
+// A reply that says "run … in the terminal" with no "! " at all: every fenced block and every line that is one `code` span counts.
+const bangs = (text) => {
+	const strict = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```|^(! [^\n]+)$/gm)].map(([, block, line]) => (block ?? line).trim()).filter((c) => c.startsWith("! "));
+	if (strict.length || !/\b(run|paste|type)\b[^.\n]*\bterminal\b/i.test(text)) return strict;
+	return [...text.matchAll(/```[^\n]*\n([\s\S]*?)```|^\s*`([^`\n]+)`\s*$/gm)].map(([, block, line]) => (block ?? line).trim());
+};
 const runs = (m) =>
-	props.master ? [] : [...(m.text || "").matchAll(/```[^\n]*\n([\s\S]*?)```|^(! [^\n]+)$/gm)]
-		.map(([, block, line]) => (block ?? line).trim())
-		.filter((c) => c.startsWith("! "))
+	props.master ? [] : bangs(m.text || "")
 		// this pull request's own push runs on the hub at a press (board.py push_command); the rest need a terminal
 		.map((c, n) => ({ n, push: c.match(/^! cd \S+ && python3 \S*board\.py push --board \S+ --key (\S+)( --force)?$/)?.[1] === props.pr.key }));
 const pushing = ref(false);
@@ -365,7 +369,8 @@ async function run(m, n) {
 	const q = { key: props.pr.key, cid: m.cid, n };
 	if (props.runUrl) return (window.location.href = `${props.runUrl}?${new URLSearchParams({ fid: props.fid, ...q })}`);
 	try {
-		const { attach } = await post(props.fid, "run", q);
+		const { attach, running } = await post(props.fid, "run", q);
+		if (running) return toast.success("Running on the board's machine. The result comes back to this chat.");
 		if (!attach) return toast.success("A terminal opened with the command typed");
 		navigator.clipboard?.writeText(attach).catch(() => {});
 		toast.success(`The command waits in tmux. To see it, run: ${attach}`);

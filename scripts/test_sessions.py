@@ -321,7 +321,9 @@ def test_run_opens_a_terminal_with_the_command():
 	root = two_prs("run")
 	fid = fid_of(root)
 	with server() as base, tmux():
-		assert post(base, fid, "run", {"key": "pr1", "cid": "m1", "n": 0}) == (200, {"attach": "tmux attach -t 9"})
+		mac = sys.platform == "darwin"  # a Mac shows the prompt; elsewhere the press itself runs the command
+		assert post(base, fid, "run", {"key": "pr1", "cid": "m1", "n": 0}) == (200, {"attach": "tmux attach -t 9"} if mac else {"running": True})
+		assert ("ROASTERY_RUN_GO=1" in open(os.path.join(root, "run-pr1.sh")).read()) != mac
 		assert open(os.path.join(root, "run-pr1.sh")).read().endswith(f"board.py run --fid {fid} --key pr1 --cid m1 --n 0\n")
 		assert post(base, fid, "run", {"key": "pr1; rm -rf ~", "cid": "m1", "n": 0})[0] == 400
 

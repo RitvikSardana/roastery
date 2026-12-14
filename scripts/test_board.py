@@ -479,7 +479,8 @@ def test_bang_commands():
 	text = "Do this:\n\n! cd /a && make\n\n```sh\nls\n```\n\n```\n! one\ntwo\n```\nNot this ! x"
 	assert board.bang_commands(text) == ["cd /a && make", "one && two"]
 
-	assert board.lacks_bang("Run **one** of these in the terminal:\n1. `git push`") and not board.lacks_bang("Run this in the terminal:\n\n```\n! git push\n```")
+	assert board.bang_commands("Run **one** of these in the terminal:\n1. First:\n`git push`\n2. Or:\n`git push -f`") == ["git push", "git push -f"]
+	assert board.lacks_bang("Run the push in the terminal with `git push` please.") and not board.lacks_bang("Run this in the terminal:\n\n```\n! git push\n```")
 	assert not board.lacks_bang("I ran it in the terminal. Done and pushed.")
 
 
