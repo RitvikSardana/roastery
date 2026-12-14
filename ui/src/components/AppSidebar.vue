@@ -20,51 +20,31 @@
 			</div>
 
 			<div class="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto [&>*]:shrink-0">
-				<SidebarSection label="Features" collapsible>
-					<div v-for="f in active" :key="f.fid" class="group relative">
-						<SidebarItem
-							:label="f.feature"
-							:icon="['running', 'working'].includes(f.state) ? 'lucide-loader' : f.state === 'done' ? 'lucide-circle-check' : 'lucide-kanban'"
-							:route="`/f/${f.fid}`"
-							:active="route.path === `/f/${f.fid}`"
-						>
-							<template #suffix>
-								<!-- a number: that many things wait on the user. A blue dot: the roastery has work in progress here -->
-								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
-								<span v-else-if="!f.archived && (f.working?.length || (f.open_comments && !['done', 'paused'].includes(f.state)))" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
-								<!-- room for the menu button only while it shows, so the name is cut before it -->
-								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
-							</template>
-						</SidebarItem>
-						<!-- always visible on touch, on hover or focus with a mouse -->
-						<Dropdown :options="[{ label: f.archived ? 'Unarchive' : 'Archive', icon: f.archived ? 'lucide-archive-restore' : 'lucide-archive', onClick: () => archive(f) }]" align="end">
-							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
-						</Dropdown>
-					</div>
-					<div v-if="!active.length" class="px-2 py-1 text-sm text-ink-gray-5">No features yet</div>
-				</SidebarSection>
-				<SidebarSection v-if="archived.length" label="Archived" collapsible v-model:collapsed="archivedClosed">
-					<div v-for="f in archived" :key="f.fid" class="group relative">
-						<SidebarItem
-							:label="f.feature"
-							:icon="['running', 'working'].includes(f.state) ? 'lucide-loader' : f.state === 'done' ? 'lucide-circle-check' : 'lucide-kanban'"
-							:route="`/f/${f.fid}`"
-							:active="route.path === `/f/${f.fid}`"
-						>
-							<template #suffix>
-								<!-- a number: that many things wait on the user. A blue dot: the roastery has work in progress here -->
-								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
-								<span v-else-if="!f.archived && (f.working?.length || (f.open_comments && !['done', 'paused'].includes(f.state)))" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
-								<!-- room for the menu button only while it shows, so the name is cut before it -->
-								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
-							</template>
-						</SidebarItem>
-						<!-- always visible on touch, on hover or focus with a mouse -->
-						<Dropdown :options="[{ label: f.archived ? 'Unarchive' : 'Archive', icon: f.archived ? 'lucide-archive-restore' : 'lucide-archive', onClick: () => archive(f) }]" align="end">
-							<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
-						</Dropdown>
-					</div>
-				</SidebarSection>
+				<template v-for="sec in sections" :key="sec.label">
+					<SidebarSection v-if="sec.rows.length || sec.label === 'Features'" :label="sec.label" collapsible v-model:collapsed="closed[sec.label]">
+						<div v-for="f in sec.rows" :key="f.fid" class="group relative">
+							<SidebarItem
+								:label="f.feature"
+								:icon="['running', 'working'].includes(f.state) ? 'lucide-loader' : f.state === 'done' ? 'lucide-circle-check' : 'lucide-kanban'"
+								:route="`/f/${f.fid}`"
+								:active="route.path === `/f/${f.fid}`"
+							>
+								<template #suffix>
+									<!-- a number: that many things wait on the user. A blue dot: the roastery has work in progress here -->
+									<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
+									<span v-else-if="!f.archived && (f.working?.length || (f.open_comments && !['done', 'paused'].includes(f.state)))" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
+									<!-- room for the menu button only while it shows, so the name is cut before it -->
+									<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
+								</template>
+							</SidebarItem>
+							<!-- always visible on touch, on hover or focus with a mouse -->
+							<Dropdown :options="menu(f)" align="end">
+								<Button icon="lucide-ellipsis" variant="ghost" size="sm" :aria-label="`More for ${f.feature}`" class="!absolute right-1 top-1/2 -translate-y-1/2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:aria-expanded:opacity-100" />
+							</Dropdown>
+						</div>
+						<div v-if="!sec.rows.length" class="px-2 py-1 text-sm text-ink-gray-5">No features yet</div>
+					</SidebarSection>
+				</template>
 			</div>
 			<SidebarItem :label="themeInfo().label" :icon="themeInfo().icon" @click="cycleTheme" />
 			<SidebarCollapseToggle v-if="!drawer" />
@@ -85,9 +65,18 @@ const route = useRoute();
 const hub = inject("hub");
 const features = computed(() => hub.data.value?.features || []);
 const active = computed(() => features.value.filter((f) => !f.archived));
-const archived = computed(() => features.value.filter((f) => f.archived));
-const archivedClosed = ref(true);
-const archive = (f) => postJSON("/api/archive", { fid: f.fid, on: !f.archived }).then(hub.reload);
+// archived wins over completed: an archived feature shows only under Archived
+const sections = computed(() => [
+	{ label: "Features", rows: active.value.filter((f) => !f.completed) },
+	{ label: "Completed", rows: active.value.filter((f) => f.completed) },
+	{ label: "Archived", rows: features.value.filter((f) => f.archived) },
+]);
+const closed = ref({ Archived: true });
+const flag = (f, what, on) => postJSON(`/api/${what}`, { fid: f.fid, on }).then(hub.reload);
+const menu = (f) => [
+	...(f.archived ? [] : [{ label: f.completed ? "Mark as not completed" : "Mark as completed", icon: f.completed ? "lucide-undo-2" : "lucide-check", onClick: () => flag(f, "complete", !f.completed) }]),
+	{ label: f.archived ? "Unarchive" : "Archive", icon: f.archived ? "lucide-archive-restore" : "lucide-archive", onClick: () => flag(f, "archive", !f.archived) },
+];
 const waiting = computed(() => active.value.reduce((n, f) => n + (f.needs?.length || 0), 0));
 const subtitle = computed(() => {
 	const working = active.value.reduce((n, f) => n + (f.working?.length || 0), 0);

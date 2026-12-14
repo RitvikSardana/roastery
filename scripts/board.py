@@ -542,7 +542,7 @@ def session_open(root, data):
 
 def summary(row):
 	"""What the hub page shows for one feature."""
-	out = {k: row[k] for k in ("fid", "feature", "project", "board")} | ({"archived": True} if row.get("archived") else {})
+	out = {k: row[k] for k in ("fid", "feature", "project", "board")} | {k: True for k in ("archived", "completed") if row.get(k)}
 	try:
 		with board(row["board"], write=False) as data:
 			pass
@@ -1891,14 +1891,15 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"fid": new_feature(feature, str(body.get("bench", "")), [str(a) for a in (body.get("apps") or ([body["app"]] if body.get("app") else [])) if a])})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		if urlparse(self.path).path == "/api/archive":  # the sidebar's menu: an archived feature moves to its own section
+		if urlparse(self.path).path in ("/api/archive", "/api/complete"):  # the sidebar's menu: an archived or completed feature moves to its own section
+			flag = "archived" if self.path.endswith("archive") else "completed"
 			body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")
 			with locked_json(HUB, lambda: {"features": []}) as hub:
 				row = next((f for f in hub["features"] if f["fid"] == body.get("fid")), None)
 				if not row:
 					return self.reply(400, {"error": "no such feature"})
-				row["archived"] = body.get("on") is not False
-			return self.reply(200, {"archived": row["archived"]})
+				row[flag] = body.get("on") is not False
+			return self.reply(200, {flag: row[flag]})
 		if urlparse(self.path).path == "/api/rules":  # the Rules page: add, edit or remove one
 			try:
 				body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")
