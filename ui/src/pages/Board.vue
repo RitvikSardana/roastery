@@ -418,7 +418,7 @@ const prSeen = useLocalStorage("factory-pr-seen", {});
 if (prSeen.value[props.fid] === undefined) prSeen.value = { ...prSeen.value, [props.fid]: new Date().toISOString() };
 const prUnread = (p, id = p.key) => {
 	const last = p.chat?.at(-1);
-	if (!last || last.by !== "factory") return false;
+	if (!last || last.by !== "factory" || ["merged", "closed"].includes(p.state)) return false;  // a finished PR has nothing left to read up on
 	const seen = [prSeen.value[props.fid], prSeen.value[`${props.fid}/${id}`]].filter(Boolean).sort().at(-1);
 	return !seen || new Date(last.at) > new Date(seen);
 };

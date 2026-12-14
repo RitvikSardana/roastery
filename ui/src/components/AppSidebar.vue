@@ -31,7 +31,7 @@
 							<template #suffix>
 								<!-- a number: that many things wait on the user. A blue dot: the roastery has work in progress here -->
 								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
-								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
+								<span v-else-if="!f.archived && (f.working?.length || (f.open_comments && !['done', 'paused'].includes(f.state)))" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>
@@ -54,7 +54,7 @@
 							<template #suffix>
 								<!-- a number: that many things wait on the user. A blue dot: the roastery has work in progress here -->
 								<Badge v-if="!f.archived && f.needs?.length" :label="f.needs.length" class="ml-2 mr-2 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden" :aria-label="`${f.needs.length} waiting for you`" />
-								<span v-else-if="!f.archived && (f.open_comments || f.working?.length)" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
+								<span v-else-if="!f.archived && (f.working?.length || (f.open_comments && !['done', 'paused'].includes(f.state)))" class="factory-pulse ml-2 mr-2.5 max-sm:mr-0 sm:group-focus-within:hidden sm:group-hover:hidden size-2 rounded-full bg-surface-blue-6" aria-label="The roastery is working here" />
 								<!-- room for the menu button only while it shows, so the name is cut before it -->
 								<span class="w-7 flex-none sm:hidden sm:group-focus-within:block sm:group-hover:block" aria-hidden="true" />
 							</template>
