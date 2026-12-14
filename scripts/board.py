@@ -1789,6 +1789,11 @@ def bang_commands(text):
 	return out
 
 
+def lacks_bang(text):
+	"""A reply that tells the user to run something in the terminal, with no `! command` for the chat to put a button under."""
+	return bool(re.search(r"\b(run|paste|type)\b[^.\n]*\bterminal\b", text or "", re.I)) and not bang_commands(text)
+
+
 def push_command(cmd, root, key):
 	"""(folder, force) when a chat command is this board's own `push` of PR `key`, which the Push button runs
 	without a terminal; None for any other command. PrPanel.vue's `runs` matches the same shape."""
@@ -2455,6 +2460,8 @@ def run(a):
 				fields["number"] = int(a.number)
 			if a.files is not None:  # what the plan expects this PR to change; the board shows what else did
 				fields["planned_files"] = sorted({f.strip() for f in a.files.split(",") if f.strip()})
+			if lacks_bang(a.say):
+				raise LookupError("Not posted. This reply tells the user to run a command in the terminal, but no command is in a `! ` block, so the chat shows no button and they would have to copy it. Put each command in its own fenced block that starts with `! ` (a blocked push of this PR: one line, exactly `! cd <repo> && python3 <board.py> push --board <board> --key <key>`), then post again.")
 			if a.say or a.ready or steps:  # --say answers the messages the watcher handed over; newer ones stay open for the next pass
 				chat = pr.setdefault("chat", [])
 				for m in chat:

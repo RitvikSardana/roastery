@@ -479,6 +479,9 @@ def test_bang_commands():
 	text = "Do this:\n\n! cd /a && make\n\n```sh\nls\n```\n\n```\n! one\ntwo\n```\nNot this ! x"
 	assert board.bang_commands(text) == ["cd /a && make", "one && two"]
 
+	assert board.lacks_bang("Run **one** of these in the terminal:\n1. `git push`") and not board.lacks_bang("Run this in the terminal:\n\n```\n! git push\n```")
+	assert not board.lacks_bang("I ran it in the terminal. Done and pushed.")
+
 
 def test_push_command():
 	"""Only this board's own push of this pull request gets the Push button; any other command needs the terminal."""
