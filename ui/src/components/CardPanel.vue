@@ -152,12 +152,12 @@
 							>
 								<span :class="[current.icon, 'size-3.5']" />
 							</span>
-							<div class="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 text-sm" aria-live="polite">
+							<div class="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm" aria-live="polite">
 								<span v-if="current.live" class="factory-pulse size-1.5 flex-none rounded-full bg-surface-blue-6" aria-hidden="true" />
 								<span class="font-medium text-ink-gray-8">Now</span>
 								<span class="text-ink-gray-7">{{ current.text }}</span>
 								<span v-if="current.detail" :class="current.stalled ? 'text-ink-amber-7' : 'text-ink-gray-5'">· {{ current.detail }}</span>
-								<Button v-if="current.unasked && !askedWhy" label="Ask what it needs" icon-left="lucide-message-circle-question" size="sm" variant="subtle" :loading="asking" @click="askWhy" />
+								<div v-if="current.unasked && !askedWhy" class="w-full pb-1 pt-1.5"><Button label="Ask what it needs" icon-left="lucide-message-circle-question" size="sm" variant="subtle" :loading="asking" @click="askWhy" /></div>
 							</div>
 						</li>
 					</ol>
