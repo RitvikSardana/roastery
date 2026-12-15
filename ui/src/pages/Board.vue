@@ -4,6 +4,8 @@
 		<template #suffix>
 			<div class="flex items-center gap-2">
 				<Button v-if="data?.final_plan || data?.plan" icon="lucide-scroll-text" aria-label="Plan" variant="ghost" @click="planOpen = true" />
+				<Button v-if="data?.state === 'paused'" icon="lucide-play" aria-label="Resume" variant="solid" :loading="pausing" @click="pause(false)" />
+				<Button v-else-if="canPause" icon="lucide-pause" aria-label="Pause" variant="ghost" :loading="pausing" @click="pause(true)" />
 				<Button icon="lucide-chart-column" aria-label="Agent stats" variant="ghost" @click="statsOpen = true" />
 				<Button icon="lucide-list-checks" aria-label="Decisions" variant="ghost" @click="notesOpen = true" />
 				<Button v-if="preview" icon="lucide-monitor-play" aria-label="Preview the whole feature" variant="ghost" @click="openUrl(preview)" />
@@ -29,6 +31,8 @@
 		</div>
 		<div v-if="data" class="flex flex-none items-center gap-3">
 			<Button v-if="data.final_plan || data.plan" label="Plan" icon-left="lucide-scroll-text" variant="subtle" size="sm" @click="planOpen = true" />
+			<Button v-if="data.state === 'paused'" label="Resume" icon-left="lucide-play" variant="solid" size="sm" :loading="pausing" title="The roastery carries on from where it paused" @click="pause(false)" />
+			<Button v-else-if="canPause" label="Pause" icon-left="lucide-pause" variant="subtle" size="sm" :loading="pausing" title="The roastery stops the run, keeps what is done, and waits for Resume" @click="pause(true)" />
 			<Button label="Stats" icon-left="lucide-chart-column" variant="subtle" size="sm" @click="statsOpen = true" />
 			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" title="One site with every change of this feature" @click="openUrl(preview)" />
 			<Dropdown
@@ -569,6 +573,21 @@ async function revive() {
 	reviving.value = false;
 }
 const statsOpen = ref(false);
+// Pause: the session stops the run and waits. Offered while something can run: a build, or a session on the board.
+const canPause = computed(() => ["running", "working"].includes(data.value?.state) || (data.value?.live && data.value?.state !== "done"));
+const pausing = ref(false);
+async function pause(on) {
+	pausing.value = true;
+	try {
+		await post(props.fid, on ? "pause" : "unpause", {});
+		toast.success(on ? "Paused. The roastery stops the run and waits for Resume." : "Resumed");
+		poll.reload();
+	} catch (e) {
+		toast.error(e.message);
+	} finally {
+		pausing.value = false;
+	}
+}
 const notesOpen = ref(false);
 const parked = computed(() => (data.value?.notes || []).filter((n) => n.kind === "parked").length);
 const planOpen = ref(false);

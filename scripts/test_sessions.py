@@ -330,6 +330,18 @@ def test_run_opens_a_terminal_with_the_command():
 		assert post(base, fid, "run", {"key": "pr1; rm -rf ~", "cid": "m1", "n": 0})[0] == 400
 
 
+def test_pause_and_resume_from_the_board():
+	root = two_prs("pause")
+	fid = fid_of(root)
+	with server() as base, tmux():
+		assert post(base, fid, "unpause", {})[0] == 409  # not paused
+		assert post(base, fid, "pause", {}) == (200, {"state": "paused"})
+		assert post(base, fid, "pause", {})[0] == 409
+		assert json.load(open(os.path.join(root, "board.json")))["state"] == "paused"
+		assert post(base, fid, "unpause", {}) == (200, {"state": "running"})  # no session was on it: one starts
+		assert json.load(open(os.path.join(root, "board.json")))["state"] == "running"
+
+
 def test_pr_chat_starts_and_resumes_its_own_session():
 	root = two_prs("prchat")
 	fid = fid_of(root)

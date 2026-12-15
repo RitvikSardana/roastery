@@ -572,7 +572,7 @@ These came from real failures. Include every one that applies to the project:
    - **Never SendMessage a running workflow agent.** A reply spawns a duplicate that edits the same files.
    - Watch the board and `/workflows`. Answer the user's side questions yourself.
    - Keep the disk clear (`df -g`) and delete finished agents' `.scratch` output.
-5. To pause, TaskStop the workflow, kill its leftover test processes (cwd-checked), save the uncommitted rest
+5. To pause (you decide to, or the board says the user pressed **Pause**; **Resume** there tells you to carry on), TaskStop the workflow, kill its leftover test processes (cwd-checked), save the uncommitted rest
    (`git diff > .factory/partial.patch`) and write `.factory/RESUME.md` with the state, the run ID, the work list
    and the next steps. To resume, use the same scriptPath; `resumeFromRunId` replays the agents that finished.
 

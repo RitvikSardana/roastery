@@ -1745,6 +1745,10 @@ def session_idle(root, who=None):
 CARRY_ON = "The last turn stopped on an error from Claude Code, not from your work. Carry on from where you stopped."
 
 
+PAUSE_SAY = "The user pressed Pause on the board. Pause the run now, as the build skill's \"To pause\" step says: stop the workflow and its agents, kill its leftover test processes, save uncommitted work and write RESUME.md. Don't commit or push half-done work. The board already shows the feature as paused. Keep `board.py watch` running, start nothing new, and wait: the board tells you when the user presses Resume."
+UNPAUSE_SAY = "The user pressed Resume on the board. Carry on the run from where you paused it (RESUME.md, and resumeFromRunId for a workflow), and keep the board's status current."
+
+
 def tell(pane, say):
 	"""Type a line into a session's pane and send it."""
 	subprocess.run(["tmux", "send-keys", "-t", pane, "-l", say])
@@ -1907,7 +1911,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"rules": rules_for()})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run|push|show|key)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run|push|show|key|pause|unpause)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -2078,6 +2082,30 @@ class Handler(BaseHTTPRequestHandler):
 						revive(root, data)
 					touch(data)
 					return self.reply(200, {"question": q})
+				if m.group(2) == "pause":  # the header's Pause: the session stops the run and waits; Resume (unpause) carries it on
+					if data.get("state") in ("paused", "done"):
+						return self.reply(409, {"error": f"this feature is already {data['state']}"})
+					if live(root, data):
+						err = stop_session(root, PAUSE_SAY)
+						if err:
+							return self.reply(409, {"error": err})
+					data.update(state="paused", status="Paused from the board", status_at=now())
+					for c in data["cards"]:
+						c["working"] = []
+					touch(data)
+					return self.reply(200, {"state": "paused"})
+				if m.group(2) == "unpause":
+					if data.get("state") != "paused":
+						return self.reply(409, {"error": "this feature is not paused"})
+					if live(root, data):
+						tell(pane_of(root), UNPAUSE_SAY)
+					else:
+						started = revive(root, data)
+						if started.get("error"):
+							return self.reply(500, {"error": f"The terminal didn't open: {started['error']}"})
+					data.update(state="running", status="Resumed from the board", status_at=now())
+					touch(data)
+					return self.reply(200, {"state": "running"})
 				if m.group(2) == "resume":  # every answer is in and no session is left to read them
 					if live(root, data):
 						return self.reply(409, {"error": "a roastery session is already on this board"})
