@@ -1947,6 +1947,12 @@ class Handler(BaseHTTPRequestHandler):
 				key, cid, n = str(body.get("key") or ""), str(body.get("cid") or ""), body.get("n")
 				if not (re.fullmatch(r"[A-Za-z0-9_.-]+", key) and re.fullmatch(r"m[0-9]+", cid) and isinstance(n, int)):
 					return self.reply(400, {"error": "bad request"})
+				if sys.platform != "darwin":  # the press runs it, so one press per command: the chat shows it as run
+					with board(root) as data:
+						msg = next((c for p in data.get("prs", []) if p["key"] == key for c in p.get("chat", []) if c["cid"] == cid), None)
+						if not msg or n in msg.get("ran", []):
+							return self.reply(409, {"error": "That command was already run from the board." if msg else "That message isn't in the chat any more."})
+						msg["ran"] = msg.get("ran", []) + [n]
 				script = os.path.join(root, f"run-{key}.sh")
 				with open(script, "w") as f:
 					f.write(f"#!/bin/zsh -il\n{'' if sys.platform == 'darwin' else 'export ROASTERY_RUN_GO=1\n'}exec python3 {shlex.quote(os.path.abspath(__file__))} run --fid {m.group(1)} --key {key} --cid {cid} --n {n}\n")

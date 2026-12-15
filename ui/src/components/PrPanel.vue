@@ -170,8 +170,9 @@
 											/>
 											<Button
 												v-else
-												:label="`${runs(m).length > 1 ? `Run command ${n + 1}` : 'Run'} in ${runUrl ? 'VM terminal' : 'terminal'}`"
-												icon-left="lucide-square-terminal"
+												:label="m.ran?.includes(n) ? (runs(m).length > 1 ? `Command ${n + 1} was run` : 'Was run') : `${runs(m).length > 1 ? `Run command ${n + 1}` : 'Run'} in ${runUrl ? 'VM terminal' : 'terminal'}`"
+												:icon-left="m.ran?.includes(n) ? 'lucide-check' : 'lucide-square-terminal'"
+												:disabled="m.ran?.includes(n)"
 												size="sm"
 												variant="subtle"
 												title="Opens a terminal with this command typed; Enter runs it"
@@ -370,7 +371,10 @@ async function run(m, n) {
 	if (props.runUrl) return (window.location.href = `${props.runUrl}?${new URLSearchParams({ fid: props.fid, ...q })}`);
 	try {
 		const { attach, running } = await post(props.fid, "run", q);
-		if (running) return toast.success("Running on the board's machine. The result comes back to this chat.");
+		if (running) {
+			m.ran = [...(m.ran || []), n];  // at once; the next poll brings the same from the board
+			return toast.success("Running on the board's machine. The result comes back to this chat.");
+		}
 		if (!attach) return toast.success("A terminal opened with the command typed");
 		navigator.clipboard?.writeText(attach).catch(() => {});
 		toast.success(`The command waits in tmux. To see it, run: ${attach}`);
