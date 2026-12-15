@@ -3,11 +3,12 @@
 		<template #prefix><PageHeaderBackButton fallback-route="/" /></template>
 		<template #suffix>
 			<div class="flex items-center gap-2">
-				<Button v-if="data?.final_plan || data?.plan" icon="lucide-scroll-text" aria-label="Plan" variant="ghost" @click="planOpen = true" />
 				<Button v-if="data?.state === 'paused'" icon="lucide-play" aria-label="Resume" variant="solid" :loading="pausing" @click="pause(false)" />
 				<Button v-else-if="canPause" icon="lucide-pause" aria-label="Pause" variant="ghost" :loading="pausing" @click="pause(true)" />
 				<Button icon="lucide-chart-column" aria-label="Agent stats" variant="ghost" @click="statsOpen = true" />
-				<Button icon="lucide-list-checks" aria-label="Decisions" variant="ghost" @click="notesOpen = true" />
+				<Dropdown :options="docs" align="end">
+					<Button icon="lucide-file-text" aria-label="Docs: plan and decisions" variant="ghost" />
+				</Dropdown>
 				<Button v-if="preview" icon="lucide-monitor-play" aria-label="Preview the whole feature" variant="ghost" @click="openUrl(preview)" />
 				<Button v-if="canReady" icon="lucide-git-pull-request-arrow" :aria-label="createLabel" variant="solid" @click="readyOpen = true" />
 			</div>
@@ -30,14 +31,13 @@
 			</template>
 		</div>
 		<div v-if="data" class="flex flex-none items-center gap-3">
-			<Button v-if="data.final_plan || data.plan" label="Plan" icon-left="lucide-scroll-text" variant="subtle" size="sm" @click="planOpen = true" />
-			<Button v-if="data.state === 'paused'" label="Resume" icon-left="lucide-play" variant="solid" size="sm" :loading="pausing" title="The roastery carries on from where it paused" @click="pause(false)" />
-			<Button v-else-if="canPause" label="Pause" icon-left="lucide-pause" variant="subtle" size="sm" :loading="pausing" title="The roastery stops the run, keeps what is done, and waits for Resume" @click="pause(true)" />
+			<Button v-if="data.state === 'paused'" icon="lucide-play" aria-label="Resume" variant="solid" size="sm" :loading="pausing" tooltip="Resume: the roastery carries on from where it paused" @click="pause(false)" />
+			<Button v-else-if="canPause" icon="lucide-pause" aria-label="Pause" variant="subtle" size="sm" :loading="pausing" tooltip="Pause: the roastery stops the run, keeps what is done, and waits for Resume" @click="pause(true)" />
 			<Button label="Stats" icon-left="lucide-chart-column" variant="subtle" size="sm" @click="statsOpen = true" />
 			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" title="One site with every change of this feature" @click="openUrl(preview)" />
 			<Dropdown
 				:button="{ label: parked ? `Docs · ${parked}` : 'Docs', iconLeft: 'lucide-file-text', iconRight: 'lucide-chevron-down', variant: 'subtle', size: 'sm' }"
-				:options="[{ label: parked ? `Decisions · ${parked} parked` : 'Decisions', icon: 'lucide-list-checks', onClick: () => (notesOpen = true) }, ...reviewLinks, ...(data.live ? [{ label: 'Show terminal', icon: 'lucide-square-terminal', onClick: () => showTerminal() }] : [])]"
+				:options="[...docs, ...reviewLinks, ...(data.live ? [{ label: 'Show terminal', icon: 'lucide-square-terminal', onClick: () => showTerminal() }] : [])]"
 				align="end"
 			/>
 			<Button v-if="canReady" :label="createLabel" icon-left="lucide-git-pull-request-arrow" variant="solid" @click="readyOpen = true" />
@@ -591,6 +591,11 @@ async function pause(on) {
 const notesOpen = ref(false);
 const parked = computed(() => (data.value?.notes || []).filter((n) => n.kind === "parked").length);
 const planOpen = ref(false);
+// the Docs menu: what was written down for this feature
+const docs = computed(() => [
+	...(data.value?.final_plan || data.value?.plan ? [{ label: "Plan", icon: "lucide-scroll-text", onClick: () => (planOpen.value = true) }] : []),
+	{ label: parked.value ? `Decisions · ${parked.value} parked` : "Decisions", icon: "lucide-list-checks", onClick: () => (notesOpen.value = true) },
+]);
 const readingPlan = computed(
 	() => !!data.value?.plan && !data.value.final_plan && data.value.live && (data.value.interview || []).every((q) => q.a !== undefined),
 );
