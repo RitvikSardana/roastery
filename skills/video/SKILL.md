@@ -45,7 +45,10 @@ A message that asks for a change while the state is `storyboard`: rewrite the fi
 ## "Record video vN as its storyboard says."
 
 Say what you are doing as you go: `cli video --board $B --id vN --state recording --text "<step>"` (Setting up the
-tools, Starting the preview site, Adding demo data, Capturing, Rendering, Checking the frames).
+tools, Starting the preview site, Adding demo data, Capturing, Rendering, Checking the frames). End each with your
+honest guess of the time left for the whole video, e.g. `Capturing, about 4 min left`: the board shows it as the ETA.
+Count a capture at about one second per second of video on screen times ten, a render at about the same again, and
+say a new number when a step runs over.
 
 1. **Tools.** `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/video.py setup` prints `python`, `bin` and `skill`. Read
    `<skill>/SKILL.md` in full: it is the demo-video skill, and its capture verbs, camera rules and gotchas all

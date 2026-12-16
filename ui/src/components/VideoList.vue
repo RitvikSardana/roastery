@@ -27,7 +27,7 @@
 			</template>
 
 			<p v-else-if="v.state === 'recording'" class="flex items-center gap-2 text-sm text-ink-gray-6" role="status">
-				<LoadingIndicator class="size-3.5" />{{ v.step || "Recording" }}
+				<LoadingIndicator class="size-3.5" />{{ v.step || "Recording" }}<template v-if="v.recording_at"> · {{ elapsed(v.recording_at) }} so far</template>
 			</p>
 
 			<p v-else-if="v.state === 'failed'" class="flex items-start gap-2 text-sm text-ink-gray-8" role="alert">
@@ -63,9 +63,9 @@
 				<LoadingIndicator class="size-3.5 flex-none" />
 				<span class="min-w-0 flex-1">{{ session.permit ? "On hold: the roastery needs your OK to run a command. Answer it at the top of the board." : session.step?.text || "Order's in. The roastery picks it up next." }}</span>
 			</p>
-			<form class="flex items-end gap-2" @submit.prevent="send(v)">
+			<form class="flex items-stretch gap-2" @submit.prevent="send(v)">
 				<Textarea v-model="draft[v.vid]" class="min-w-0 flex-1" :rows="1" :placeholder="v.file ? 'What to change in this video' : 'What to change in the plan'" :aria-label="`Message about video ${v.vid}`" @keydown.enter.exact.prevent="send(v)" />
-				<Button type="submit" icon="lucide-arrow-up" variant="solid" label="Send" :disabled="!draft[v.vid]?.trim()" :loading="busy === `say-${v.vid}`" />
+				<Button type="submit" icon="lucide-arrow-up" variant="solid" label="Send" class="!h-auto !w-9 flex-none" :disabled="!draft[v.vid]?.trim()" :loading="busy === `say-${v.vid}`" />
 			</form>
 
 			<footer class="flex flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@
 import { computed, ref } from "vue";
 import { Badge, Button, Dialog, LoadingIndicator, Textarea, toast } from "frappe-ui";
 
-import { ago, md, post } from "../data.js";
+import { ago, elapsed, md, post } from "../data.js";
 
 const props = defineProps({
 	fid: { type: String, required: true },

@@ -2170,7 +2170,7 @@ class Handler(BaseHTTPRequestHandler):
 					elif item["state"] != "storyboard":
 						return self.reply(409, {"error": "this video has no storyboard waiting"})
 					else:
-						item.update(state="recording", step="Starting")
+						item.update(state="recording", step="Starting", recording_at=now())
 						video_ask(root, data, f"Record video {item['vid']} as its storyboard says.", item["vid"])
 					touch(data)
 					return self.reply(200, {"ok": True})
