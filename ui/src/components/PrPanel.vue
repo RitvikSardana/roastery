@@ -118,10 +118,10 @@
 
 				<template v-else>
 					<slot name="top" />
-					<div v-if="hiddenCount" class="mb-5 flex justify-center">
+					<div v-if="!bare && hiddenCount" class="mb-5 flex justify-center">
 						<Button :label="`Show earlier messages (${hiddenCount})`" icon-left="lucide-chevrons-up" size="sm" variant="subtle" :loading="loadingEarlier" @click="showEarlier" />
 					</div>
-					<ol v-if="pr.chat?.length" class="flex flex-col gap-5" aria-label="Chat about this PR">
+					<ol v-if="!bare && pr.chat?.length" class="flex flex-col gap-5" aria-label="Chat about this PR">
 						<template v-for="m in shownChat" :key="m.cid">
 							<!-- yours: a bubble on the right; the roastery's: plain text on the left, so long replies read like a doc -->
 							<li v-if="m.stop" class="flex items-center justify-center gap-2 text-sm text-ink-gray-5">
@@ -204,8 +204,8 @@
 							<Button v-else-if="sess.idle" label="Nudge" icon-left="lucide-hand" size="sm" variant="subtle" :loading="nudging" @click="nudge" />
 						</li>
 					</ol>
-					<div v-else class="flex flex-col items-start gap-3 pt-2">
-						<p class="text-base text-ink-gray-6">{{ hint ? hint : master ? "Ask or decide anything about this feature. The orchestrator answers, or passes the work to the right PR." : "Ask about this PR, or tell the roastery what to change on it. It replies here." }}</p>
+					<div v-else-if="!bare" class="flex flex-col items-start gap-3 pt-2">
+						<p class="text-base text-ink-gray-6">{{ master ? "Ask or decide anything about this feature. The orchestrator answers, or passes the work to the right PR." : "Ask about this PR, or tell the roastery what to change on it. It replies here." }}</p>
 						<div v-if="!master" class="flex flex-wrap gap-2">
 							<Button v-for="q in SUGGESTIONS" :key="q" :label="q" size="sm" variant="outline" @click="suggest(q)" />
 						</div>
@@ -213,9 +213,9 @@
 				</template>
 			</div>
 
-			<SessionGone v-if="tab === 'chat' && gone" class="mx-5" :fid="fid" :body="pr.session ? { [kind]: pr.key } : {}" @changed="emit('changed')" />
+			<SessionGone v-if="tab === 'chat' && gone && !bare" class="mx-5" :fid="fid" :body="pr.session ? { [kind]: pr.key } : {}" @changed="emit('changed')" />
 			<form
-				v-if="tab === 'chat'"
+				v-if="tab === 'chat' && !bare"
 				class="panel-content relative flex-none px-5 pb-4 pt-2"
 				@submit.prevent="send"
 				@dragover.prevent="dragging = true"
@@ -252,7 +252,7 @@
 						v-model="text"
 						variant="ghost"
 						:rows="1"
-						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? placeholder || 'Message the orchestrator' : 'Message the roastery about this PR'"
+						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? 'Message the orchestrator' : 'Message the roastery about this PR'"
 						aria-label="Message about this PR"
 						@keydown.enter="onEnter"
 						@paste="paste"
@@ -300,8 +300,7 @@ const props = defineProps({
 	master: { type: Boolean, default: false }, // `pr` is a master: a chat with its own session and no PR, so no Activity tab
 	kind: { type: String, default: "" }, // the routes' prefix when it is neither a PR's chat nor the board's: "video"
 	subtitle: { type: String, default: "" },
-	hint: { type: String, default: "" }, // what an empty chat says
-	placeholder: { type: String, default: "" },
+	bare: { type: Boolean, default: false }, // only the panel and its `top` slot: what is in it brings its own chats
 });
 const emit = defineEmits(["close", "open-card", "open-pr", "changed"]);
 // the session that answers this chat: the PR's own when it has one (pr.session, from session_state in board.py), else the board's

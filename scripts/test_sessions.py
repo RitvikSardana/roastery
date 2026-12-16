@@ -353,6 +353,9 @@ def test_feature_video_from_request_to_file():
 		cli("video", "--board", root, "--id", "v1", "--file", clip, "--say", "Done")
 		item = video()["items"][0]
 		assert item["state"] == "ready" and item["file"] == "videos/v1-1.mp4" and video()["chat"][-1]["by"] == "factory"
+		assert video()["chat"][-1]["video"] == "v1"  # the reply lands in that video's thread
+		assert post(base, fid, "video-chat", {"text": "slower typing", "vid": "v9"})[0] == 400
+		assert post(base, fid, "video-chat", {"text": "slower typing", "vid": "v1"})[0] == 200 and video()["chat"][-1]["video"] == "v1"
 		part = urllib.request.urlopen(urllib.request.Request(f"{base}/f/{fid}/{item['file']}", headers={"Range": "bytes=2-5"}))
 		assert part.status == 206 and part.read() == b"2345" and part.headers["Content-Range"] == "bytes 2-5/10"
 		assert post(base, fid, "video-delete", {"vid": "v1"})[0] == 200

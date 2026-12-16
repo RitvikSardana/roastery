@@ -13,10 +13,11 @@ else: you never edit app code, commit, push or touch cards and PRs.
 ## The loop
 
 1. Run `cli watch --board $B --video main` in the background. It returns when the user asks for something, with
-   JSON: `messages` (what they wrote), `videos` (every video of this feature: `vid`, `prompt`, `state`,
-   `storyboard`, `file`), `fid` and `reply`.
-2. Do what the messages ask (below). Answer every message once with `cli video --board $B --say "<reply>"`: two
-   lines at most, plain words. The reply closes the message on the board, so send it when the work it asked for is
+   JSON: `messages` (what they wrote, each with the `video` it is about), `videos` (every video of this feature:
+   `vid`, `prompt`, `state`, `storyboard`, `file`), `fid` and `reply`.
+2. Do what the messages ask (below). Every video has its own thread on the board, and you answer them all: reply
+   once to each message in its video's thread with `cli video --board $B --id <vid> --say "<reply>"`, two lines at
+   most, plain words. Never mix two videos up: a message is about the video in its `video` field and no other. The reply closes the message on the board, so send it when the work it asked for is
    done or handed to the user, not before.
 3. Start the watcher again. Never leave it stopped.
 
@@ -74,16 +75,16 @@ tools, Starting the preview site, Adding demo data, Capturing, Rendering, Checki
    camera or the pace is then a re-render, not a re-shoot) and delete older takes.
 
 When it cannot be done (the preview will not build, a screen is broken):
-`cli video --board $B --id vN --state failed --text "<why, in one line>"` and say the same in the chat, with what
+`cli video --board $B --id vN --state failed --text "<why, in one line>"` and say the same in its thread, with what
 would unblock it.
 
 ## A change to a finished video
 
-The user writes it in the chat ("slower typing", "zoom less on the list", "add the setup"). A change to the camera,
+The user writes it under that video ("slower typing", "zoom less on the list", "add the setup"). A change to the camera,
 the zoom or the pace: edit `meta.json` and render again. A change to what is shown: capture again. Either way attach
 with `--file` again: the board keeps it as the next version of the same video.
 
 ## One at a time
 
 Recording uses the machine hard. Record one video at a time, and when `uptime` shows a load above the number of
-cores, say so in the chat and wait a few minutes before capturing.
+cores, say so in that video's thread and wait a few minutes before capturing.

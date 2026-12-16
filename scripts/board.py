@@ -1061,10 +1061,11 @@ def video_presets(data):
 	return out + [f"Show {s}" for s in screens[:6]]
 
 
-def video_ask(root, data, text):
-	"""A request to the video session, as a message in its chat. Starts that session when none is live."""
+def video_ask(root, data, text, vid):
+	"""A request the board makes of the video session for one video (Generate, Record), as a message in its chat.
+	Starts that session when none is live."""
 	chat = video_of(data)["chat"]
-	chat.append({"cid": f"m{len(chat) + 1}", "by": "user", "text": text, "at": now(), "open": True})
+	chat.append({"cid": f"m{len(chat) + 1}", "by": "user", "text": text, "at": now(), "open": True, "video": vid, "auto": True})
 	if not live(root, data, VIDEO):
 		revive(root, data, VIDEO)
 
@@ -2071,6 +2072,10 @@ class Handler(BaseHTTPRequestHandler):
 					row = {"cid": f"m{len(chat) + 1}", "by": "user", "text": text[:5000], "at": now(), "open": True}
 					if body.get("mode") == "discuss":  # talk, don't build: the watcher passes it on
 						row["mode"] = "discuss"
+					if kind == "video":  # each video has its own thread; one session answers them all
+						if not any(i["vid"] == body.get("vid") for i in pr.get("items", [])):
+							return self.reply(400, {"error": "no such video"})
+						row["video"] = body["vid"]
 					if images:
 						row["images"] = save_images(root, f"shots/{kind}-{re.sub(r'[^A-Za-z0-9_-]', '-', pr['key'])}/chat-{row['cid']}", images)
 					chat.append(row)
@@ -2139,7 +2144,7 @@ class Handler(BaseHTTPRequestHandler):
 					items = video_of(data)["items"]
 					vid = f"v{max([int(i['vid'][1:]) for i in items] or [0]) + 1}"
 					items.append({"vid": vid, "prompt": prompt, "state": "planning", "at": now()})
-					video_ask(root, data, f"New feature video {vid}. What it should show: {prompt}")
+					video_ask(root, data, f"New feature video {vid}. What it should show: {prompt}", vid)
 					touch(data)
 					return self.reply(200, {"vid": vid})
 				if m.group(2) in ("video-record", "video-delete"):
@@ -2156,7 +2161,7 @@ class Handler(BaseHTTPRequestHandler):
 						return self.reply(409, {"error": "this video has no storyboard waiting"})
 					else:
 						item.update(state="recording", step="Starting")
-						video_ask(root, data, f"Record video {item['vid']} as its storyboard says.")
+						video_ask(root, data, f"Record video {item['vid']} as its storyboard says.", item["vid"])
 					touch(data)
 					return self.reply(200, {"ok": True})
 				if m.group(2) == "pause":  # the header's Pause: the session stops the run and waits; Resume (unpause) carries it on
@@ -2660,12 +2665,13 @@ def run(a):
 					item.pop(k, None)
 				if a.text and item["state"] in ("recording", "failed"):  # what it is doing now, or why it failed
 					item["step" if item["state"] == "recording" else "error"] = a.text[:500]
-			if a.say:  # answers the messages the watcher handed over, as `pr --say` does
+			if a.say:  # answers the messages the watcher handed over, as `pr --say` does; it shows in that video's thread
 				chat = v["chat"]
+				about = a.id or next((m.get("video") for m in reversed(chat) if m.get("open") and m.get("dispatched") and m.get("video")), None)
 				for m in chat:
 					if m.get("dispatched"):
 						m.pop("open", None)
-				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say, "at": now(), **({"options": a.options} if a.options else {})})
+				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say, "at": now(), "video": about, **({"options": a.options} if a.options else {})})
 			touch(data)
 	elif a.cmd == "run":
 		# The board's "Run in terminal" button (the hub, or a helper on the user's laptop, opens a terminal with this): the nth `! command` of a
@@ -2957,8 +2963,11 @@ def run(a):
 				if e.pop("pr_chat", None):
 					with board(e["board"], write=False) as data:
 						e["videos"] = [{k: i.get(k) for k in ("vid", "prompt", "state", "storyboard", "file")} for i in (data.get("video") or {}).get("items", [])]
+						about = {m["cid"]: m.get("video") for m in (data.get("video") or {}).get("chat", [])}
+					for msg in e.get("messages", []):
+						msg["video"] = about.get(msg["cid"])  # the video the user wrote it under
 					e["video_chat"] = True
-					e["reply"] = f"board.py video --board {e['board']} --say '<reply>'"
+					e["reply"] = f"board.py video --board {e['board']} --id <the message's video> --say '<reply>'"
 			for e in found if not who else []:  # the board's session hears one chat: its own, with the user
 				if e.pop("pr_chat", None):
 					e["master_chat"] = True

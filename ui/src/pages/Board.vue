@@ -300,13 +300,12 @@
 				:pr="videoChat"
 				:all-cards="data.cards"
 				:fid="fid"
-				subtitle="Videos of this feature, and the session that makes them"
-				hint="Ask for a change to a storyboard or a video here."
-				placeholder="Message the roastery about a video"
+				bare
+				subtitle="Videos of this feature. Each has its own chat."
 				@close="closeCard"
 				@changed="poll.reload"
 			>
-				<template #top><VideoList :fid="fid" :items="videos" :can-video="!!data.can_video" :presets="data.video_presets || []" @changed="poll.reload" /></template>
+				<template #top><VideoList :fid="fid" :items="videos" :chat="videoChat.chat || []" :session="videoChat.session || {}" :can-video="!!data.can_video" :presets="data.video_presets || []" @changed="poll.reload" /></template>
 			</PrPanel>
 			<QuestionThread v-else-if="selectedThread" :question="selectedThread" :fid="fid" :live="data.live" :idle="data.idle" :compacting="data.compacting" @close="closeCard" @changed="poll.reload" />
 		</Transition>
@@ -576,6 +575,7 @@ async function permit(allow) {
 const sessions = computed(() => [
 	{ name: "The roastery's session on this board", asks: "The roastery", body: {}, permit: data.value.permit, stopped: data.value.stopped, error: data.value.error },
 	...prs.value.filter((p) => p.session).map((p) => ({ name: `The session of ${prLabel(p)}`, asks: `The session of ${prLabel(p)}`, body: { pr: p.key }, ...p.session })),
+	...(data.value.video?.session ? [{ name: "The video session", asks: "The video session", body: { video: 1 }, ...data.value.video.session }] : []),
 ]);
 const permitOn = computed(() => sessions.value.find((s) => s.permit));
 const errorOn = computed(() => sessions.value.find((s) => s.error));
