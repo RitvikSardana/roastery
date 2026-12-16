@@ -226,6 +226,10 @@ cli pr --board $B --key pr2 --title "feat: WhatsApp channel" --repo helpdesk --b
   their scratch folders. A shot with a caption already on the card replaces that one, and `start` lists the
   captions, so later rounds re-shoot what changed instead of piling up near-copies. A screen or state that no
   longer exists comes off with `shot --id <card> --caption "<Screen>" --drop` (or `"<Screen> / <state>"`).
+  On Linux, launch the browser that takes them with `--font-render-hinting=none` (Playwright:
+  `launchOptions: { args: ["--font-render-hinting=none"] }`, or `chromium.launch({ args })`), and say so in every
+  UI agent's prompt: without it headless Chromium snaps each letter to a whole pixel, so the text in a shot is
+  spaced wider than the real app's.
 - **The UI matrix is never stale.** Whoever changes UI (a feedback run, a PR chat fix, your own commit) re-shoots
   every screen it touched before telling the user it's done. Run the specs that cover it with their screenshot env
   set (`SCREENS_DIR`/`FACTORY_SCREENS`); portal pages need the Frappe web port, not Vite. Attach the shots under
