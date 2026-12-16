@@ -2171,7 +2171,7 @@ class Handler(BaseHTTPRequestHandler):
 						return self.reply(409, {"error": "this video has no storyboard waiting"})
 					else:
 						item.update(state="recording", step="Starting", recording_at=now())
-						video_ask(root, data, f"Record video {item['vid']} as its storyboard says.", item["vid"])
+						video_ask(root, data, f"Record video {item['vid']} as its storyboard says. End every step text with your guess of the time left, like 'Capturing, about 4 min left'.", item["vid"])
 					touch(data)
 					return self.reply(200, {"ok": True})
 				if m.group(2) == "pause":  # the header's Pause: the session stops the run and waits; Resume (unpause) carries it on
@@ -2675,6 +2675,8 @@ def run(a):
 					item.pop(k, None)
 				if a.text and item["state"] in ("recording", "failed"):  # what it is doing now, or why it failed
 					item["step" if item["state"] == "recording" else "error"] = a.text[:500]
+					if item["state"] == "recording":
+						item.setdefault("recording_at", now())  # a recording begun before the board kept this
 			if a.say:  # answers the messages the watcher handed over, as `pr --say` does; it shows in that video's thread
 				chat = v["chat"]
 				about = a.id or next((m.get("video") for m in reversed(chat) if m.get("open") and m.get("dispatched") and m.get("video")), None)

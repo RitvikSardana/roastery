@@ -9,9 +9,12 @@
 		</div>
 
 		<article v-for="v in shown" :key="v.vid" class="flex flex-col gap-3 rounded-6 border border-outline-gray-2 p-4">
-			<header class="flex items-start gap-2">
-				<p class="min-w-0 flex-1 break-words text-base text-ink-gray-8">{{ v.prompt }}</p>
-				<Badge :label="STATE[v.state]?.label || v.state" :theme="STATE[v.state]?.theme" class="flex-none" />
+			<header class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<p class="min-w-0 break-words text-base text-ink-gray-8">{{ v.prompt }}</p>
+				<span v-if="v.state === 'recording'" class="flex items-center gap-1.5 text-sm text-ink-gray-6" role="status">
+					<LoadingIndicator class="size-3.5 flex-none" />{{ v.step || "Recording" }}<template v-if="v.recording_at"> · {{ elapsed(v.recording_at) }} so far</template>
+				</span>
+				<Badge :label="STATE[v.state]?.label || v.state" :theme="STATE[v.state]?.theme" class="ml-auto flex-none" />
 			</header>
 
 			<p v-if="v.state === 'planning'" class="flex items-center gap-2 text-sm text-ink-gray-6" role="status">
@@ -25,10 +28,6 @@
 					<span class="text-sm text-ink-gray-5">To change a shot, write it below.</span>
 				</div>
 			</template>
-
-			<p v-else-if="v.state === 'recording'" class="flex items-center gap-2 text-sm text-ink-gray-6" role="status">
-				<LoadingIndicator class="size-3.5" />{{ v.step || "Recording" }}<template v-if="v.recording_at"> · {{ elapsed(v.recording_at) }} so far</template>
-			</p>
 
 			<p v-else-if="v.state === 'failed'" class="flex items-start gap-2 text-sm text-ink-gray-8" role="alert">
 				<span class="lucide-triangle-alert mt-0.5 size-3.5 flex-none text-ink-amber-7" aria-hidden="true" />
