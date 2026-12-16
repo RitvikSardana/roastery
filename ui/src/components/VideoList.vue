@@ -35,6 +35,14 @@
 				<span class="min-w-0 break-words">{{ v.error || "The recording failed. The messages below say why." }}</span>
 			</p>
 
+			<!-- the approved shots stay one click away once recording starts -->
+			<details v-if="v.storyboard && v.state !== 'storyboard'" class="group">
+				<summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-4 text-sm text-ink-gray-6 hover:text-ink-gray-8 [&::-webkit-details-marker]:hidden">
+					<span class="lucide-chevron-right size-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />Storyboard
+				</summary>
+				<div class="prose prose-v3 mt-2 max-w-none break-words rounded-4 bg-surface-gray-1 px-4 py-3 text-base text-ink-gray-8 [&>:first-child]:mt-0 [&>:last-child]:mb-0" v-html="md(v.storyboard)" />
+			</details>
+
 			<!-- an earlier version keeps playing while a new one records -->
 			<video v-if="v.file" :key="v.file" :src="`/f/${fid}/${v.file}`" controls playsinline preload="metadata" class="w-full rounded-4 border border-outline-gray-1 bg-surface-gray-2" />
 
