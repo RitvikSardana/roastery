@@ -1170,6 +1170,16 @@ def slug(text):
 	return re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]", "-", text.lower()))[:61].strip("-")
 
 
+def asked_about(x):
+	"""A question the user wrote under instead of answering, with a message no session was handed yet."""
+	return "a" not in x and any(m.get("open") and not m.get("dispatched") for m in x.get("thread", []))
+
+
+def unheard(x):
+	"""An answer no session has read. A waiting `ask` reads it within seconds; the watcher takes what is left after 15."""
+	return x.get("unheard") and (datetime.now().astimezone() - parse(x["answered"])).total_seconds() > 15
+
+
 def git_out(repo, *args):
 	return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True).stdout.strip()
 
@@ -2209,7 +2219,7 @@ class Handler(BaseHTTPRequestHandler):
 					if not q or not text:
 						return self.reply(409, {"error": "that question is already answered"} if not q else {"error": "write an answer"})
 					images = decode_images(body.get("images"))
-					q.update(a=text[:5000], answered=now())
+					q.update(a=text[:5000], answered=now(), unheard=True)
 					if images:
 						q["images"] = save_images(root, f"shots/interview/{re.sub(r'[^A-Za-z0-9_-]', '-', q['qid'])}", images)
 					for msg in q.get("thread", []):  # the answer settles the thread
@@ -2781,9 +2791,14 @@ def run(a):
 			if q:  # this question's answer
 				done = next(x for x in qs if x["qid"] == q["qid"])
 				if done.get("a") is not None:
+					with board(a.board) as data:
+						next(x for x in data["interview"] if x["qid"] == q["qid"]).pop("unheard", None)
 					print(json.dumps({"qid": q["qid"], "answer": done["a"], **({"images": seen(done)["images"]} if done.get("images") else {}), **({"thread": done["thread"]} if done.get("thread") else {})}, indent=1))
 					return
 			elif all("a" in x for x in qs):  # no --text: the whole interview, once nothing is open
+				with board(a.board) as data:
+					for x in data.get("interview", []):
+						x.pop("unheard", None)
 				print(json.dumps([seen(x) for x in qs], indent=1))
 				return
 			if time.time() > end:
@@ -2913,6 +2928,8 @@ def run(a):
 						chat = any(m.get("open") and not m.get("dispatched") for p in chats_for(data, who) for m in p.get("chat", [])) or any(steps_done(p.get("chat", [])) for p in chats_for(data, who))
 						blocked = not who and (any(unasked_block(data, c) for c in data["cards"]) or any(s.get("tell") and not s.get("dispatched") for p in data.get("prs", []) for s in p.get("log", [])))
 						stale = any(answered(p.get("chat", [])) for p in chats_for(data, who))
+						# a question left open after the session stopped waiting on it: no `ask` is there to hear the user
+						asked = not who and any(asked_about(x) or unheard(x) for x in data.get("interview", []))
 					# the turn ended after a --ready reply and --say never came: close the message, or its chat spins for ever
 					if stale and (session_status(path, who) or {}).get("status") in ("idle", "shell"):
 						with board(path) as data:
@@ -2920,9 +2937,23 @@ def run(a):
 								for m in answered(p.get("chat", [])):
 									m.pop("open", None)
 							touch(data)
-					if not (waiting or ready or undraft or chat or blocked):
+					if not (waiting or ready or undraft or chat or blocked or asked):
 						continue
 					with board(path) as data:
+						here = {"fid": fid or data.get("fid"), "board": os.path.abspath(path), "feature": data.get("feature")}
+						full = lambda m: {**m, "images": [os.path.join(os.path.abspath(path), i) for i in m["images"]]} if m.get("images") else m
+						talk = [x for x in data.get("interview", []) if asked_about(x)] if not who else []
+						for x in talk:
+							for m in x["thread"]:
+								if m.get("open"):
+									m["dispatched"] = True
+						if talk:
+							found.append({**here, "discuss": [{"qid": x["qid"], "question": x["q"], "thread": [full(m) for m in x["thread"]]} for x in talk], "next": f"reply in each thread with `board.py discuss --board {here['board']} --qid Q --text ...`"})
+						said = [x for x in data.get("interview", []) if unheard(x)] if not who else []
+						for x in said:
+							x.pop("unheard")
+						if said:
+							found.append({**here, "answers": [full({k: x.get(k) for k in ("qid", "q", "a", "card", "images") if x.get(k)}) for x in said]})
 						if ready:
 							data["ready"]["dispatched"] = True  # once; the orchestrator opens the PRs from here
 							found.append({"fid": fid or data.get("fid"), "board": os.path.abspath(path), "project": project_of(path), "feature": data.get("feature"), "ready": True, "draft_default": data["ready"].get("draft", False), "prs": [p for p in data.get("prs", []) if p["state"] == "requested"]})

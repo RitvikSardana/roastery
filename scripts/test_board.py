@@ -494,3 +494,17 @@ def test_push_command():
 	assert board.push_command(ok.replace(root, "/tmp/other"), root, "x") is None  # another board
 	assert board.push_command(ok + " && rm -rf ~", root, "x") is None
 	assert board.push_command("git push origin main", root, "x") is None
+
+
+def test_watcher_hears_a_question_nobody_waits_on():
+	root = new_board("askwatch")
+	cli("ask", "--board", root, "--text", "Keep it admin-only?", "--no-wait")
+	cli("ask", "--board", root, "--text", "Which half?", "--no-wait")
+	data = load(root)
+	data["interview"][0].update(a="Yes", answered="2020-01-01T00:00:00+00:00", unheard=True)
+	data["interview"][1]["thread"] = [{"by": "user", "text": "what is this asking?", "at": "2020-01-01T00:00:00+00:00", "open": True}]
+	json.dump(data, open(os.path.join(root, "board.json"), "w"))
+	out = json.loads(cli("watch", "--board", root, "--interval", "1"))
+	assert out[0]["discuss"][0]["qid"] == "q2" and out[1]["answers"][0]["a"] == "Yes", out
+	data = load(root)
+	assert "unheard" not in data["interview"][0] and data["interview"][1]["thread"][0]["dispatched"]  # each is reported once

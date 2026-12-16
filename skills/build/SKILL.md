@@ -264,6 +264,8 @@ The session compacts often and loses what the user said in chat, so both live on
    printing JSON, as soon as the user leaves a comment, and marks those comments as dispatched so each one is
    reported once. Comments carry `images` (absolute paths) and an optional `pin` on a screenshot. It also fires
    once for each card an agent tagged `blocked:` that no question asks the user about yet (`{"blocked": {...}}`).
+   A question you asked with `--no-wait` reaches you here too: `{"discuss": [...]}` when the user writes under it
+   (reply with `cli discuss`, as in the interview), `{"answers": [...]}` when they answer it (act on the answer).
 2. When it fires:
    - **A block is a question, or it's yours.** If you can clear it yourself (start the bench, rebuild, pull, wait
      for another card), do it now and say what you did in the card's thread (`cli comment --agent orchestrator`).
