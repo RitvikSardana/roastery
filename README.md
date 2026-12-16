@@ -271,6 +271,17 @@ opens a terminal on its own machine with the command typed: iTerm or Terminal on
 (the board shows the `tmux attach` command). If the board runs on another machine and you have a helper app that
 opens a terminal there from a link, set `ROASTERY_TERMINAL_URL` to that link.
 
+## Feature videos
+
+Once every card of a feature is Done, its board shows **Generate video**. Say what the video should show, or pick
+one of the suggestions made from the feature's screens. A session of its own plans the shots and shows them as a
+storyboard; press **Record** and it seeds demo data on the feature's preview site, records and attaches the video.
+Videos stay on the board under **Videos**, to play, download or change by chat.
+
+Recording uses the [demo-video skill](https://github.com/surajshetty3416/demo-video-skill) by Suraj Shetty (MIT).
+The first video sets up what it needs under `~/.roastery/video`: that skill, and a Python environment with Pillow,
+Playwright and ffmpeg.
+
 ## Update
 
 Roastery has no version number: every change on `main` is a new version. Claude Code does not update plugins from

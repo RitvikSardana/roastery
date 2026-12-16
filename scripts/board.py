@@ -490,7 +490,7 @@ def needs(fid, data, permit=None, root=None):
 	the session's permission prompt (session_permit), when it waits on one. `root` is the board's folder: with it, a
 	session that sits on unread messages after the hub nudged it is listed too (see wake)."""
 	base, out = f"/f/{fid}", []
-	for who, name, link in [(None, "The session", f"{base}?chat=1")] + [(f"pr-{p['key']}", pr_name(p)[0].upper() + pr_name(p)[1:], f"{base}?pr={quote(p['key'])}") for p in data.get("prs", [])]:
+	for who, name, link in [(None, "The session", f"{base}?chat=1")] + [(f"pr-{p['key']}", pr_name(p)[0].upper() + pr_name(p)[1:], f"{base}?pr={quote(p['key'])}") for p in data.get("prs", [])] + ([(VIDEO, "The video session", f"{base}?video=1")] if data.get("video") else []):
 		if root and WAKES.get((root, who), (0, 0, False))[2]:
 			out.append({"kind": "stuck", "text": f"{name} stopped reading your messages, and a nudge did not wake it", "link": link})
 	if permit:
@@ -509,6 +509,9 @@ def needs(fid, data, permit=None, root=None):
 		if c["column"] == "Blocked" and c["id"] not in asked:
 			tag = (c.get("tags") or [{}])[-1].get("tag") or "blocked"
 			out.append({"kind": "blocked", "text": f"{c['title']}: {one_line(tag)}", "link": f"{base}?card={quote(c['id'])}"})
+	for v in (data.get("video") or {}).get("items", []):
+		if v.get("state") == "storyboard":
+			out.append({"kind": "question", "text": f"Video storyboard ready: record it or change it ({one_line(v.get('prompt'), 80)})", "link": f"{base}?video=1"})
 	if data.get("state") in ("failed", "paused"):
 		out.append({"kind": "stopped", "text": one_line(data.get("status")) or ("The run failed" if data["state"] == "failed" else "The run is paused"), "link": base})
 	return out
@@ -1023,12 +1026,52 @@ def pr_name(pr):
 def chat_of(data, who):
 	"""The PR that "pr-<key>" names, the board's own chat (with the master session) for "master-…", or None."""
 	kind, _, key = (who or "").partition("-")
+	if kind == "video":
+		return data.get("video")
 	return data.get("master") if kind == "master" else next((x for x in data.get("prs", []) if kind == "pr" and x["key"] == key), None)
+
+
+VIDEO = "video-main"  # the one session that makes a feature's videos, as `who`
+VIDEO_STATES = ["planning", "storyboard", "recording", "ready", "failed"]
+
+
+def video_of(data):
+	"""The feature's videos ("items") and the chat with their session."""
+	return data.setdefault("video", {"key": "main", "title": "Feature videos", "chat": [], "items": []})
+
+
+def can_video(data):
+	"""Something finished to film: every card is Done and at least one shows UI (it has a screenshot)."""
+	cards = data["cards"]
+	return bool(cards) and all(c["column"] == "Done" for c in cards) and any(c.get("shots") for c in cards)
+
+
+def video_presets(data):
+	"""Prompt buttons for the Generate video dialog, from the screens the feature's screenshots name."""
+	count = {}
+	for c in data["cards"]:
+		for s in c.get("shots", []):
+			name = (s.get("caption") or "").split(" / ")[0].strip()
+			if name:
+				count[name] = count.get(name, 0) + 1
+	screens = sorted(count, key=lambda n: -count[n])  # the screens with the most shots are the feature's main ones
+	out = ["A full walkthrough of the feature"]
+	if any(re.search(r"setting|setup|config", s, re.I) for s in screens):
+		out.append("The setup first, then the feature in use")
+	return out + [f"Show {s}" for s in screens[:6]]
+
+
+def video_ask(root, data, text):
+	"""A request to the video session, as a message in its chat. Starts that session when none is live."""
+	chat = video_of(data)["chat"]
+	chat.append({"cid": f"m{len(chat) + 1}", "by": "user", "text": text, "at": now(), "open": True})
+	if not live(root, data, VIDEO):
+		revive(root, data, VIDEO)
 
 
 def session_of(data, kind, chat):
 	"""Which session answers this chat, as `who`: every PR has its own; the board's chat is the master session's."""
-	return None if kind == "master" else f"pr-{chat['key']}"
+	return None if kind == "master" else VIDEO if kind == "video" else f"pr-{chat['key']}"
 
 
 def chats_for(data, who=None):
@@ -1038,7 +1081,7 @@ def chats_for(data, who=None):
 
 def who_of(body):
 	"""The PR chat a request names ({"pr": key}), as mark and pane_of take it. None: the board's session."""
-	return f"pr-{body['pr']}" if body.get("pr") else None
+	return f"pr-{body['pr']}" if body.get("pr") else VIDEO if body.get("video") else None
 
 
 def watch_cmd(root, who=None):
@@ -1085,6 +1128,8 @@ def saved_session(root, who=None):
 
 def session_prompt(root, data, who=None):
 	"""What a fresh session is started with: for a chat with its own session, or when a stopped one can't be resumed."""
+	if who == VIDEO:
+		return f"/roastery:video You are the video session of the feature on the board at {root}. This is not a new feature. Run `{watch_cmd(root, who)}` in the background and do what it reports, as the skill says."
 	if who:
 		pr = chat_of(data, who)
 		return (
@@ -1517,7 +1562,7 @@ def retry_failed():
 			for row in hub_rows():
 				root = row["board"]
 				with board(root, write=False) as data:
-					whos = [None] + [f"pr-{p['key']}" for p in data.get("prs", []) if p.get("started")]
+					whos = [None] + [f"pr-{p['key']}" for p in data.get("prs", []) if p.get("started")] + ([VIDEO] if (data.get("video") or {}).get("started") else [])
 					whos = [w for w in whos if live(root, data, w)]
 					unread = {w: unread_since(data, w) for w in whos}
 				for key in [k for k in list(WAKES) if k[0] == root and k[1] not in whos]:
@@ -1847,6 +1892,9 @@ class Handler(BaseHTTPRequestHandler):
 					working = turn or any(c.get("open") and c.get("dispatched") for p in chats_for(data) for c in p.get("chat", []))
 					for p in data.get("prs", []):
 						p["session"] = session_state(root, data, f"pr-{p['key']}")
+					if data.get("video"):
+						data["video"]["session"] = session_state(root, data, VIDEO)
+					data["can_video"], data["video_presets"] = can_video(data), video_presets(data)
 					doing = session_step(root, tail=tail)
 					return self.reply(200, {**data, "fid": m.group(1), "columns": COLUMNS, "state": state_of(data, bool(doing)), "turn": turn, "board": os.path.abspath(root), "run_url": os.environ.get("ROASTERY_TERMINAL_URL"), "error": session_error(tail), "pages": pages, "no_show": no_show(root, data), "screen": session_screen(root, data), "project": project_of(root), "live": (alive := live(root, data)), "stopped": stopped(root, data, alive=alive), "idle": session_idle(root), "compacting": session_compacting(root), "permit": session_permit(root), "step": session_step(root, chat_since(data), tail) if working else None, "now": doing, "context": session_context(root, tail), "prs": [pr_view(root, p) for p in data.get("prs", [])]})
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/pr-chat", path)
@@ -1861,7 +1909,7 @@ class Handler(BaseHTTPRequestHandler):
 			m = re.fullmatch(r"/api/f/([a-z0-9-]+)/stats", path)
 			if m:
 				return self.reply(200, stats(board_for(m.group(1))))
-			m = re.fullmatch(r"/f/([a-z0-9-]+)/(shots/.+|architecture\.html|ui-matrix\.html)", path)
+			m = re.fullmatch(r"/f/([a-z0-9-]+)/(shots/.+|videos/.+|architecture\.html|ui-matrix\.html)", path)
 			if m:
 				root = os.path.realpath(board_for(m.group(1)))
 				file = os.path.realpath(os.path.join(root, m.group(2)))
@@ -1911,7 +1959,7 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"rules": rules_for()})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
-		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run|push|show|key|pause|unpause)", urlparse(self.path).path)
+		m = re.fullmatch(r"/api/f/([a-z0-9-]+)/(note|comment|move|ready|pr-ready|pr-chat|pr-step|pr-stop|answer|plan|resume|discuss|nudge|permit|revive|master-chat|master-stop|run|push|show|key|pause|unpause|video-chat|video-stop|video-new|video-record|video-delete)", urlparse(self.path).path)
 		if not m:
 			return self.reply(404, {"error": "not found"})
 		try:
@@ -2013,8 +2061,8 @@ class Handler(BaseHTTPRequestHandler):
 					touch(data)
 					return self.reply(200, {"pr": pr})
 				kind = m.group(2).split("-")[0]  # the board's chat with the master works as a PR's does
-				if m.group(2) in ("pr-chat", "master-chat"):
-					pr = data.setdefault("master", {"key": "master", "title": "Chat", "chat": []}) if kind == "master" else chat_of(data, f"pr-{body.get('key')}")
+				if m.group(2) in ("pr-chat", "master-chat", "video-chat"):
+					pr = data.setdefault("master", {"key": "master", "title": "Chat", "chat": []}) if kind == "master" else video_of(data) if kind == "video" else chat_of(data, f"pr-{body.get('key')}")
 					text = str(body.get("text", "")).strip()
 					images = decode_images(body.get("images"))
 					if not pr or not (text or images):
@@ -2037,13 +2085,13 @@ class Handler(BaseHTTPRequestHandler):
 					msg = tick_step((pr or {}).get("chat", []), body.get("cid"), body.get("n"), body.get("done"))
 					touch(data)
 					return self.reply(200, {"message": msg})
-				if m.group(2) in ("pr-stop", "master-stop"):
+				if m.group(2) in ("pr-stop", "master-stop", "video-stop"):
 					pr = chat_of(data, f"{kind}-{body.get('key')}")
-					say = f"board.py chat --board {root} --say ..." if kind == "master" else f"board.py pr --board {root} --key {pr['key']} --say ..." if pr else ""
+					say = f"board.py chat --board {root} --say ..." if kind == "master" else f"board.py video --board {root} --say ..." if kind == "video" else f"board.py pr --board {root} --key {pr['key']} --say ..." if pr else ""
 					working = [m for m in (pr or {}).get("chat", []) if m.get("open")]
 					if not working:
 						return self.reply(409, {"error": "the roastery isn't working on anything in this chat"})
-					err = stop_session(root, f"The user pressed Stop in the board's chat of {'PR ' + pr['key'] if kind == 'pr' else 'the orchestrator'}. Stop what you were doing for it and don't start the rest. Don't commit or push half-done work: leave it uncommitted and say so. Then say in that chat what you stopped and where the branch is ({say}), and start the watcher again.", session_of(data, kind, pr))
+					err = stop_session(root, f"The user pressed Stop in the board's chat of {'PR ' + pr['key'] if kind == 'pr' else 'the feature videos' if kind == 'video' else 'the orchestrator'}. Stop what you were doing for it and don't start the rest. Don't commit or push half-done work: leave it uncommitted and say so. Then say in that chat what you stopped and where the branch is ({say}), and start the watcher again.", session_of(data, kind, pr))
 					if err:
 						return self.reply(409, {"error": err})
 					for m in working:
@@ -2082,6 +2130,35 @@ class Handler(BaseHTTPRequestHandler):
 						revive(root, data)
 					touch(data)
 					return self.reply(200, {"question": q})
+				if m.group(2) == "video-new":  # Generate video: the video session storyboards it, then waits for Record
+					prompt = str(body.get("text", "")).strip()[:3000]
+					if not prompt:
+						return self.reply(400, {"error": "say what the video should show"})
+					if not can_video(data):
+						return self.reply(409, {"error": "every card has to be Done before a video"})
+					items = video_of(data)["items"]
+					vid = f"v{max([int(i['vid'][1:]) for i in items] or [0]) + 1}"
+					items.append({"vid": vid, "prompt": prompt, "state": "planning", "at": now()})
+					video_ask(root, data, f"New feature video {vid}. What it should show: {prompt}")
+					touch(data)
+					return self.reply(200, {"vid": vid})
+				if m.group(2) in ("video-record", "video-delete"):
+					items = video_of(data)["items"]
+					item = next((i for i in items if i["vid"] == body.get("vid")), None)
+					if not item:
+						return self.reply(400, {"error": "no such video"})
+					if m.group(2) == "video-delete":
+						items.remove(item)
+						file = os.path.realpath(os.path.join(root, item.get("file") or "videos/none"))
+						if file.startswith(os.path.realpath(os.path.join(root, "videos")) + os.sep) and os.path.isfile(file):
+							os.remove(file)
+					elif item["state"] != "storyboard":
+						return self.reply(409, {"error": "this video has no storyboard waiting"})
+					else:
+						item.update(state="recording", step="Starting")
+						video_ask(root, data, f"Record video {item['vid']} as its storyboard says.")
+					touch(data)
+					return self.reply(200, {"ok": True})
 				if m.group(2) == "pause":  # the header's Pause: the session stops the run and waits; Resume (unpause) carries it on
 					if data.get("state") in ("paused", "done"):
 						return self.reply(409, {"error": f"this feature is already {data['state']}"})
@@ -2172,7 +2249,19 @@ class Handler(BaseHTTPRequestHandler):
 			msg = "UI not built: run `yarn install && yarn build` in the skill's ui/ folder" if path.startswith(DIST) else "not found"
 			return self.reply(404, {"error": msg})
 		raw = open(path, "rb").read()
-		self.send_response(200)
+		rng = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+		if rng and (rng.group(1) or rng.group(2)) and raw:  # a video player asks for parts; Safari plays nothing without them
+			size = len(raw)
+			start = int(rng.group(1)) if rng.group(1) else max(0, size - int(rng.group(2)))
+			end = min(int(rng.group(2)), size - 1) if rng.group(1) and rng.group(2) else size - 1
+			if start > end:
+				return self.reply(416, {"error": "range not satisfiable"})
+			raw = raw[start : end + 1]
+			self.send_response(206)
+			self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+		else:
+			self.send_response(200)
+		self.send_header("Accept-Ranges", "bytes")
 		self.send_header("Content-Type", mimetypes.guess_type(path)[0] or "application/octet-stream")
 		self.send_header("Content-Length", str(len(raw)))
 		self.send_header("Cache-Control", "no-store")
@@ -2322,7 +2411,8 @@ def main(argv=None):
 		"reply": ["board", "id", "agent", "by", "to", "text", "resolve"],
 		"show": ["board"],
 		"serve": ["port", "board"],
-		"watch": ["board", "all", "interval", "pr"],
+		"watch": ["board", "all", "interval", "pr", "video"],
+		"video": ["board", "id", "say", "option", "storyboard", "file", "state", "text"],
 		"chat": ["board", "say", "option", "pr", "order"],
 		"hub": ["forget", "scan"],
 		"link": ["board", "label", "url"],
@@ -2349,7 +2439,7 @@ def main(argv=None):
 				s.add_argument(flag, type=int, default={"port": 8766, "interval": 3, "timeout": 540, "default_after": None}[f])
 			else:
 				# reply takes --by for --agent and comment --agent for --by: agents mix the two up
-				need = (f in required and not (name == "shot" and f == "file") and not (name in ("watch", "serve") and f == "board") and not (name == "card" and f == "title") and not (name == "reply" and f == "agent") and name not in ("pr", "ask", "comment", "note", "chat")) or (name == "comment" and f in ("board", "id", "text")) or (name == "pr" and f in ("board", "key")) or (name == "chat" and f == "board") or (name == "move" and f == "column")
+				need = (f in required and not (name == "shot" and f == "file") and not (name in ("watch", "serve") and f == "board") and not (name == "card" and f == "title") and not (name == "reply" and f == "agent") and name not in ("pr", "ask", "comment", "note", "chat", "video")) or (name == "comment" and f in ("board", "id", "text")) or (name == "pr" and f in ("board", "key")) or (name == "chat" and f == "board") or (name == "move" and f == "column")
 				s.add_argument(flag, required=need, dest="pass_" if f == "pass" else None)
 	a = p.parse_args(argv)
 	try:
@@ -2540,6 +2630,38 @@ def run(a):
 					revive(root, data, f"pr-{pr['key']}")
 				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": f"Passed to {pr_name(pr)}: {a.order}", "to": pr["key"], "at": now()})
 			if a.say:  # answers the messages the watcher handed over, as `pr --say` does
+				for m in chat:
+					if m.get("dispatched"):
+						m.pop("open", None)
+				chat.append({"cid": f"m{len(chat) + 1}", "by": "factory", "text": a.say, "at": now(), **({"options": a.options} if a.options else {})})
+			touch(data)
+	elif a.cmd == "video":  # the video session: --say replies in its chat; --id V sets that video's storyboard, step, state or file
+		if not a.board:
+			raise LookupError("pass --board")
+		root = os.path.abspath(a.board)
+		with board(a.board) as data:
+			v = video_of(data)
+			if a.id:
+				item = next((i for i in v["items"] if i["vid"] == a.id), None)
+				if not item:
+					raise LookupError(f"no video {a.id!r}; videos: {', '.join(i['vid'] for i in v['items']) or 'none'}")
+				if a.state and a.state not in VIDEO_STATES:
+					raise LookupError(f"unknown state {a.state!r}; use one of {', '.join(VIDEO_STATES)}")
+				if a.storyboard:  # a markdown file: the shots in order; the user presses Record or asks for changes
+					item.update(storyboard=open(a.storyboard).read()[:20000], state="storyboard")
+				if a.file:  # the finished mp4: the board keeps its own copy, one per version
+					os.makedirs(os.path.join(root, "videos"), exist_ok=True)
+					n = item.get("version", 0) + 1
+					shutil.copyfile(a.file, os.path.join(root, "videos", f"{a.id}-{n}.mp4"))
+					item.update(file=f"videos/{a.id}-{n}.mp4", version=n, state="ready", done=now())
+				if a.state:
+					item["state"] = a.state
+				for k in ("step", "error"):
+					item.pop(k, None)
+				if a.text and item["state"] in ("recording", "failed"):  # what it is doing now, or why it failed
+					item["step" if item["state"] == "recording" else "error"] = a.text[:500]
+			if a.say:  # answers the messages the watcher handed over, as `pr --say` does
+				chat = v["chat"]
 				for m in chat:
 					if m.get("dispatched"):
 						m.pop("open", None)
@@ -2754,7 +2876,7 @@ def run(a):
 		if not a.all and not a.board:
 			raise LookupError("pass --board or --all")
 		# the session of one chat hears only that chat; the board's hears everything else
-		who = f"pr-{a.pr}" if a.pr else None
+		who = f"pr-{a.pr}" if a.pr else VIDEO if a.video else None
 		if who:
 			if a.all or not a.board:
 				raise LookupError("--pr goes with --board")
@@ -2831,6 +2953,12 @@ def run(a):
 								found.append({"fid": fid or data.get("fid"), "board": os.path.abspath(path), "feature": data.get("feature"), "id": c["id"], "title": c["title"], "column": c["column"], "comments": [{"cid": m["cid"], "text": m["text"], **({"mode": m["mode"]} if m.get("mode") else {}), **({"images": [os.path.join(os.path.abspath(path), i) for i in m["images"]]} if m.get("images") else {}), **({"pin": m["pin"]} if m.get("pin") else {})} for m in ms]})
 				except (LookupError, ValueError, OSError):
 					continue  # a board that was deleted or is mid-write; check it next time
+			for e in found if who == VIDEO else []:  # the video session: its chat, and where each video stands
+				if e.pop("pr_chat", None):
+					with board(e["board"], write=False) as data:
+						e["videos"] = [{k: i.get(k) for k in ("vid", "prompt", "state", "storyboard", "file")} for i in (data.get("video") or {}).get("items", [])]
+					e["video_chat"] = True
+					e["reply"] = f"board.py video --board {e['board']} --say '<reply>'"
 			for e in found if not who else []:  # the board's session hears one chat: its own, with the user
 				if e.pop("pr_chat", None):
 					e["master_chat"] = True

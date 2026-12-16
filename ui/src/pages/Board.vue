@@ -10,6 +10,7 @@
 					<Button icon="lucide-file-text" aria-label="Docs: plan and decisions" variant="ghost" />
 				</Dropdown>
 				<Button v-if="preview" icon="lucide-monitor-play" aria-label="Preview the whole feature" variant="ghost" @click="openUrl(preview)" />
+				<Button v-if="videos.length || data?.can_video" icon="lucide-clapperboard" aria-label="Feature videos" variant="ghost" @click="openVideos" />
 				<Button v-if="canReady" icon="lucide-git-pull-request-arrow" :aria-label="createLabel" variant="solid" @click="readyOpen = true" />
 			</div>
 		</template>
@@ -35,6 +36,7 @@
 			<Button v-else-if="canPause" icon="lucide-pause" aria-label="Pause" variant="subtle" size="sm" :loading="pausing" tooltip="Pause: the roastery stops the run, keeps what is done, and waits for Resume" @click="pause(true)" />
 			<Button label="Stats" icon-left="lucide-chart-column" variant="subtle" size="sm" @click="statsOpen = true" />
 			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" title="One site with every change of this feature" @click="openUrl(preview)" />
+			<Button v-if="videos.length || data.can_video" :label="videos.length ? `Videos · ${videos.length}` : 'Generate video'" icon-left="lucide-clapperboard" variant="subtle" size="sm" @click="openVideos" />
 			<Dropdown
 				:button="{ label: parked ? `Docs · ${parked}` : 'Docs', iconLeft: 'lucide-file-text', iconRight: 'lucide-chevron-down', variant: 'subtle', size: 'sm' }"
 				:options="[...docs, ...reviewLinks, ...(data.live ? [{ label: 'Show terminal', icon: 'lucide-square-terminal', onClick: () => showTerminal() }] : [])]"
@@ -291,6 +293,21 @@
 			<CardPanel v-if="selected" :card="selected" :asks="openAsk.filter((q) => q.card === selected.id)" :fid="fid" :columns="columns" :run="{ state: data.state, status: data.status }" :live="!!data.live" @close="closeCard" @changed="poll.reload" />
 			<PrPanel v-else-if="selectedPr" :pr="selectedPr" :all-cards="data.cards" :fid="fid" :run-url="data.run_url || ''" :board-live="!!data.live" :step="data.step" :idle="data.idle" :compacting="data.compacting" :permit="!!data.permit" @close="closeCard" @open-card="openCard" @changed="poll.reload" />
 			<PrPanel v-else-if="data && route.query.chat" master :pr="master" :all-cards="data.cards" :fid="fid" :board-live="!!data.live" :step="data.step" :turn="data.turn" :idle="data.idle" :compacting="data.compacting" :permit="!!data.permit" @close="closeCard" @open-pr="openPr" @changed="poll.reload" />
+			<PrPanel
+				v-else-if="data && route.query.video"
+				master
+				kind="video"
+				:pr="videoChat"
+				:all-cards="data.cards"
+				:fid="fid"
+				subtitle="Videos of this feature, and the session that makes them"
+				hint="Ask for a change to a storyboard or a video here."
+				placeholder="Message the roastery about a video"
+				@close="closeCard"
+				@changed="poll.reload"
+			>
+				<template #top><VideoList :fid="fid" :items="videos" :can-video="!!data.can_video" :presets="data.video_presets || []" @changed="poll.reload" /></template>
+			</PrPanel>
 			<QuestionThread v-else-if="selectedThread" :question="selectedThread" :fid="fid" :live="data.live" :idle="data.idle" :compacting="data.compacting" @close="closeCard" @changed="poll.reload" />
 		</Transition>
 	</Teleport>
@@ -333,6 +350,7 @@ import SharePlan from "../components/SharePlan.vue";
 import PrPanel from "../components/PrPanel.vue";
 import QuestionThread from "../components/QuestionThread.vue";
 import ReadyDialog from "../components/ReadyDialog.vue";
+import VideoList from "../components/VideoList.vue";
 import StatsDialog from "../components/StatsDialog.vue";
 import { COLUMN_ICONS, COMPACTING_TIP, PR_STATE, STATE_THEME, compactingLine, isMobile, pageTitle, post, prLabel, usePoll } from "../data.js";
 import { useNudge } from "../nudge.js";
@@ -429,6 +447,10 @@ const prUnread = (p, id = p.key) => {
 // the board's own chat, with the master session
 const master = computed(() => data.value?.master || { key: "master", title: "Chat with the orchestrator", chat: [] });
 const openMaster = () => router.replace({ query: { chat: 1 } });
+// the feature's videos, with the chat of the session that makes them
+const videoChat = computed(() => data.value?.video || { key: "main", title: "Feature videos", chat: [], session: { live: true } });
+const videos = computed(() => data.value?.video?.items || []);
+const openVideos = () => router.replace({ query: { video: 1 } });
 // how far up its stack a PR sits: 0 for one on the base branch
 const stackDepth = (p, n = 0) => {
 	const below = p.on && n < 10 && prs.value.find((x) => x.key === p.on);

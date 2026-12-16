@@ -30,7 +30,7 @@
 				<div class="min-w-0 basis-full">
 					<div class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
 						<Badge v-if="!master" :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
-						<span v-else>The orchestrator session: it answers, decides and passes work to the PRs</span>
+						<span v-else>{{ subtitle || "The orchestrator session: it answers, decides and passes work to the PRs" }}</span>
 						<span v-if="pr.branch" class="truncate font-mono text-xs">{{ pr.branch }} → {{ pr.base || "base" }}</span>
 					</div>
 					<!-- one quiet list: why it needs the user, the loop, the review. The badge above carries the colour -->
@@ -117,6 +117,7 @@
 				</template>
 
 				<template v-else>
+					<slot name="top" />
 					<div v-if="hiddenCount" class="mb-5 flex justify-center">
 						<Button :label="`Show earlier messages (${hiddenCount})`" icon-left="lucide-chevrons-up" size="sm" variant="subtle" :loading="loadingEarlier" @click="showEarlier" />
 					</div>
@@ -204,7 +205,7 @@
 						</li>
 					</ol>
 					<div v-else class="flex flex-col items-start gap-3 pt-2">
-						<p class="text-base text-ink-gray-6">{{ master ? "Ask or decide anything about this feature. The orchestrator answers, or passes the work to the right PR." : "Ask about this PR, or tell the roastery what to change on it. It replies here." }}</p>
+						<p class="text-base text-ink-gray-6">{{ hint ? hint : master ? "Ask or decide anything about this feature. The orchestrator answers, or passes the work to the right PR." : "Ask about this PR, or tell the roastery what to change on it. It replies here." }}</p>
 						<div v-if="!master" class="flex flex-wrap gap-2">
 							<Button v-for="q in SUGGESTIONS" :key="q" :label="q" size="sm" variant="outline" @click="suggest(q)" />
 						</div>
@@ -251,7 +252,7 @@
 						v-model="text"
 						variant="ghost"
 						:rows="1"
-						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? 'Message the orchestrator' : 'Message the roastery about this PR'"
+						:placeholder="working ? 'Queue a message: it goes next' : pending ? 'Add to your message…' : master ? placeholder || 'Message the orchestrator' : 'Message the roastery about this PR'"
 						aria-label="Message about this PR"
 						@keydown.enter="onEnter"
 						@paste="paste"
@@ -297,13 +298,17 @@ const props = defineProps({
 	permit: { type: Boolean, default: false }, // the session waits on a permission prompt, answered at the top of the board
 	turn: { type: Boolean, default: false }, // the session replied here and is still in that turn (mid_turn in board.py)
 	master: { type: Boolean, default: false }, // `pr` is a master: a chat with its own session and no PR, so no Activity tab
+	kind: { type: String, default: "" }, // the routes' prefix when it is neither a PR's chat nor the board's: "video"
+	subtitle: { type: String, default: "" },
+	hint: { type: String, default: "" }, // what an empty chat says
+	placeholder: { type: String, default: "" },
 });
 const emit = defineEmits(["close", "open-card", "open-pr", "changed"]);
 // the session that answers this chat: the PR's own when it has one (pr.session, from session_state in board.py), else the board's
 const sess = computed(() => props.pr.session || { step: props.step, turn: props.turn, idle: props.idle, compacting: props.compacting, permit: props.permit });
 // the reader of this chat is not running: its own session when it has one, else the board's
 const gone = computed(() => (props.pr.session ? props.pr.session.live === false : !props.boardLive));
-const kind = props.master ? "master" : "pr"; // the routes are pr-chat and master-chat, pr-stop and master-stop
+const kind = props.kind || (props.master ? "master" : "pr"); // the routes are pr-chat and master-chat, pr-stop and master-stop
 const { nudging, nudge } = useNudge(() => props.fid, () => emit("changed"), () => (props.pr.session ? { [kind]: props.pr.key } : {}));
 
 const panel = ref(null);

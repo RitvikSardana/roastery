@@ -330,6 +330,35 @@ def test_run_opens_a_terminal_with_the_command():
 		assert post(base, fid, "run", {"key": "pr1; rm -rf ~", "cid": "m1", "n": 0})[0] == 400
 
 
+def test_feature_video_from_request_to_file():
+	root = two_prs("video")
+	fid = fid_of(root)
+	shot, clip, story = (os.path.join(root, n) for n in ("s.png", "clip.mp4", "story.md"))
+	for path, raw in ((shot, b"\x89PNG\r\n\x1a\n"), (clip, b"0123456789"), (story, b"1. Settings, empty\n2. Add an account")):
+		with open(path, "wb") as f:
+			f.write(raw)
+	with server() as base, tmux():
+		assert post(base, fid, "video-new", {"text": "the setup"})[0] == 409  # its card is not Done yet
+		cli("shot", "--board", root, "--id", "a", "--agent", "build:a", "--file", shot, "--caption", "WhatsApp settings / empty / desktop / light")
+		cli("move", "--board", root, "--id", "a", "--column", "Done")
+		state = json.load(urllib.request.urlopen(f"{base}/api/f/{fid}"))
+		assert state["can_video"] and "Show WhatsApp settings" in state["video_presets"]
+		assert post(base, fid, "video-new", {"text": "the setup"}) == (200, {"vid": "v1"})
+		video = lambda: json.load(urllib.request.urlopen(f"{base}/api/f/{fid}"))["video"]  # the API waits for the write the reply raced
+		assert video()["items"][0]["state"] == "planning" and video()["chat"][0]["open"] and video()["started"]  # its session started
+		assert post(base, fid, "video-record", {"vid": "v1"})[0] == 409  # nothing to record before the storyboard
+		cli("video", "--board", root, "--id", "v1", "--storyboard", story)
+		assert video()["items"][0]["state"] == "storyboard"
+		assert post(base, fid, "video-record", {"vid": "v1"})[0] == 200 and video()["items"][0]["state"] == "recording"
+		cli("video", "--board", root, "--id", "v1", "--file", clip, "--say", "Done")
+		item = video()["items"][0]
+		assert item["state"] == "ready" and item["file"] == "videos/v1-1.mp4" and video()["chat"][-1]["by"] == "factory"
+		part = urllib.request.urlopen(urllib.request.Request(f"{base}/f/{fid}/{item['file']}", headers={"Range": "bytes=2-5"}))
+		assert part.status == 206 and part.read() == b"2345" and part.headers["Content-Range"] == "bytes 2-5/10"
+		assert post(base, fid, "video-delete", {"vid": "v1"})[0] == 200
+		assert not video()["items"] and not os.path.exists(os.path.join(root, "videos", "v1-1.mp4"))
+
+
 def test_pause_and_resume_from_the_board():
 	root = two_prs("pause")
 	fid = fid_of(root)
@@ -337,9 +366,9 @@ def test_pause_and_resume_from_the_board():
 		assert post(base, fid, "unpause", {})[0] == 409  # not paused
 		assert post(base, fid, "pause", {}) == (200, {"state": "paused"})
 		assert post(base, fid, "pause", {})[0] == 409
-		assert json.load(open(os.path.join(root, "board.json")))["state"] == "paused"
+		assert json.load(urllib.request.urlopen(f"{base}/api/f/{fid}"))["state"] == "paused"
 		assert post(base, fid, "unpause", {}) == (200, {"state": "running"})  # no session was on it: one starts
-		assert json.load(open(os.path.join(root, "board.json")))["state"] == "running"
+		assert json.load(urllib.request.urlopen(f"{base}/api/f/{fid}"))["state"] == "running"
 
 
 def test_pr_chat_starts_and_resumes_its_own_session():
