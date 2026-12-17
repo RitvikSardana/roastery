@@ -117,6 +117,25 @@ export const compactingLine = () =>
 	["Compacting: emptying the grounds bin…", "Compacting: sweeping up the chaff…", "Compacting: tamping down its memory…", "Compacting: a quick descale…"][
 		Math.floor(Math.random() * 4)
 	];
+export const tilde = (path) => path.replace(/^\/(Users|home)\/[^/]+/, "~");
+const BASE = /^(develop|main|master|version-\d+)$/;
+// an app's checkout a feature can take: on a base branch, or on a branch whose work is done or that nobody has touched for two weeks
+const free = (g) => BASE.test(g.branch) || g.done || g.days > 14;
+export const missing = (b, apps) => apps.filter((a) => !b.apps.includes(a));
+// how much a feature of these apps would step on in a bench: 0 fits best, 4 and up has a feature running
+export const benchCost = (b, apps) =>
+	(b.running.length ? 4 : 0) + missing(b, apps).length * 3 + apps.reduce((n, a) => n + (b.git[a]?.dirty ? 2 : 0) + (b.git[a] && !b.git[a].branch ? 3 : b.git[a] && !free(b.git[a]) ? 1 : 0), 0); // a branch git could not read is not offered
+export function benchState(b, apps) {
+	if (!apps.length) return b.apps.filter((a) => a !== "frappe").join(", ");
+	const each = apps.map((a) => {
+		const g = b.git[a];
+		if (!g) return `installs ${a}`;
+		if (!g.branch) return `${a}: could not read its branch`;
+		const why = BASE.test(g.branch) ? "" : g.done ? " (its work is done)" : g.days > 14 ? ` (untouched for ${g.days} days)` : " (in use)";
+		return `${apps.length > 1 ? `${a} ` : ""}on ${g.branch || "?"}${why}${g.dirty ? ", uncommitted changes" : ""}`;
+	});
+	return [...each, b.running.length && `running: ${b.running.join(", ")}`].filter(Boolean).join(" · ");
+}
 export const post = (fid, action, body) => postJSON(`/api/f/${fid}/${action}`, body);
 export async function postJSON(url, body) {
 	const res = await fetch(url, {

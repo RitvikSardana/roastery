@@ -835,17 +835,20 @@ def checkout(repo):
 		return {"branch": "", "dirty": False}
 	head, *rest = out.splitlines() or [""]
 	branch = head[3:].split("...")[0] if head.startswith("## ") else ""
-	return {"branch": "detached" if branch.startswith("HEAD") else branch, "dirty": bool(rest)}
+	stamp = git_out(repo, "log", "-1", "--format=%ct")
+	return {"branch": "detached" if branch.startswith("HEAD") else branch, "dirty": bool(rest), "days": int((time.time() - int(stamp)) // 86400) if stamp.isdigit() else 0}
 
 
 def benches_detail():
 	"""benches() plus what the New feature dialog needs to suggest one: each app's checkout, and the features running there."""
 	running = []  # (project, feature); a project can be the bench or an app inside it
+	done = set()  # branches whose work is over: of a finished feature, or of a merged or closed PR
 	for row in hub_rows():
 		try:
 			with board(row["board"], write=False) as data:
 				if state_of(data) in ("running", "working"):
 					running.append((os.path.realpath(row["project"]), data.get("feature") or row["feature"]))
+				done |= {p["branch"] for p in data.get("prs", []) if p.get("branch") and (state_of(data) == "done" or p.get("state") in ("merged", "closed"))}
 		except (LookupError, ValueError, OSError):
 			pass
 	out = benches()
@@ -853,7 +856,7 @@ def benches_detail():
 	with concurrent.futures.ThreadPoolExecutor(16) as pool:
 		git = dict(zip(repos, pool.map(checkout, repos)))
 	for b in out:
-		b["git"] = {a: git[os.path.join(b["path"], "apps", a)] for a in b["apps"]}
+		b["git"] = {a: {**git[os.path.join(b["path"], "apps", a)], "done": git[os.path.join(b["path"], "apps", a)]["branch"] in done} for a in b["apps"]}
 		root = os.path.realpath(b["path"])
 		b["running"] = [f for p, f in running if p == root or p.startswith(root + os.sep)]
 	return out
@@ -881,6 +884,103 @@ def new_feature(feature, bench, apps=()):
 	with board(path) as data:
 		data["fid"] = fid
 	return fid
+
+
+BASE_BRANCH = re.compile(r"(develop|main|master|version-\d+)$")
+
+
+def feature_code(root, data):
+	"""(app, branch) for the code this feature has on its bench: the branches of its open PRs, or before any PR is
+	split, the feature branch each of its apps is checked out on."""
+	bench = bench_of(root)
+	own = [(pr_app(root, p, data), p["branch"]) for p in data.get("prs", []) if p.get("branch") and p.get("state") not in ("merged", "closed")]
+	if not any(p.get("branch") for p in data.get("prs", [])) and data["cards"] and bench:
+		own = [(a, checkout(os.path.join(bench, "apps", a))["branch"]) for a in dict.fromkeys([*(data.get("apps") or []), pr_app(root, {}, data)]) if os.path.isdir(os.path.join(bench, "apps", a))]
+		own = [(a, br) for a, br in own if br and not BASE_BRANCH.match(br)]
+	return list(dict.fromkeys(own))
+
+
+def move_blockers(root, data):
+	"""What a move to another bench would leave behind: commits that are on no remote, and uncommitted changes."""
+	bench, out = bench_of(root), []
+	for app, branch in feature_code(root, data) if bench else []:
+		repo = os.path.join(bench, "apps", app)
+		tip = git_out(repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}")
+		if not tip:
+			continue
+		if not git_out(repo, "branch", "-r", "--contains", tip):
+			out.append(f"{app}: branch {branch} has commits that are not pushed")
+		for tree, on in re.findall(r"^worktree (.+)\n(?:.+\n)*?branch refs/heads/(.+)$", git_out(repo, "worktree", "list", "--porcelain"), re.M):
+			if on == branch and git_out(tree, "status", "--porcelain", "-uno"):
+				out.append(f"{app}: uncommitted changes on {branch} in {tree}")
+	return out
+
+
+def fetch_branches(pairs, old, new):
+	"""Bring a moved feature's branches to its new bench, from the remote each was pushed to. A branch the new bench
+	already has ahead of the remote is left as it is."""
+	for app, branch in pairs:
+		src, dst = os.path.join(old, "apps", app), os.path.join(new, "apps", app)
+		url = git_out(src, "remote", "get-url", git_out(src, "config", f"branch.{branch}.remote") or "origin")
+		if url and os.path.isdir(dst):
+			subprocess.run(["git", "-C", dst, "fetch", "-q", url, f"{branch}:{branch}"], capture_output=True, timeout=600)
+
+
+def move_feature(fid, bench=None, check=False):
+	"""Move a feature's board to another bench (the header's Change bench). `check` only says where it is and what
+	stops a move. Its sessions are closed: a conversation cannot follow to another folder, so the board's session
+	starts afresh there and the others start on their next message."""
+	row = next((r for r in hub_rows() if r["fid"] == fid), None)
+	if not row:
+		raise LookupError("no such feature")
+	root = row["board"]
+	with board(root, write=False) as data:
+		old, blockers, code = bench_of(root), move_blockers(root, data), feature_code(root, data)
+		apps = list(dict.fromkeys([*(data.get("apps") or []), *(a for a, _ in code), *([pr_app(root, {}, data)] if os.path.basename(os.path.dirname(project_of(root))) == "apps" else [])]))
+		whos = [None, VIDEO, *(f"pr-{p['key']}" for p in data.get("prs", []))]
+		on = [w for w in whos if live(root, data, w)]
+		shown = feature_preview(root, data, fid)
+	if check:
+		return {"bench": old, "apps": apps, "blockers": blockers, "branches": [b for _, b in code], "live": bool(on)}
+	found = next((b for b in benches() if b["path"] == bench), None)
+	if found is None or (old and os.path.realpath(bench) == os.path.realpath(old)):
+		raise LookupError("pick another one of the listed benches")
+	if blockers:
+		raise LookupError("; ".join(blockers))
+	for who in on:
+		try:
+			subprocess.run(["tmux", "kill-pane", "-t", pane_of(root, who)], capture_output=True, timeout=5)
+		except (OSError, subprocess.SubprocessError):
+			pass
+	if not isinstance(shown, str):  # its preview site runs the old bench's code
+		subprocess.Popen([sys.executable, os.path.join(HERE, "preview.py"), "drop", "--name", shown[0]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+	new, n = os.path.join(bench, ".factory", fid), 2
+	while os.path.exists(new):
+		new, n = os.path.join(bench, ".factory", f"{fid}-{n}"), n + 1
+	os.makedirs(os.path.dirname(new), exist_ok=True)
+	shutil.move(root, new)
+	for kind in ("watcher", "session", "watchpid"):  # they name terminals and conversations of the old bench
+		for f in glob.glob(os.path.join(new, f".{kind}*")):
+			os.remove(f)
+	with locked_json(HUB, lambda: {"features": []}) as hub:
+		next(f for f in hub["features"] if f["fid"] == fid).update(board=new, project=bench)
+	if old:
+		threading.Thread(target=fetch_branches, args=(code, old, bench), daemon=True).start()
+	with board(new) as data:
+		install = [a for a in apps if a not in found["apps"]]
+		data.update(apps=apps, moved={"from": old, "at": now()}, status=f"Moved here from {old}", status_at=now())
+		data.pop("install", None)
+		if install:
+			data["install"] = install
+		for holder in [data, data.get("video") or {}, *data.get("prs", [])]:
+			holder.pop("started", None)
+		for c in data["cards"]:
+			c["working"] = []
+		if None in on:
+			code_line = f" Its code is pushed: fetch and check out {', '.join(f'{b} in {a}' for a, b in code)} here before anything else." if code else ""
+			data["started"] = start_session(new, data, f"{session_prompt(new, data, None)} The user moved this feature from the bench {old} to this one, {bench}.{code_line}{f' Install {chr(44).join(install)} on this bench first.' if install else ''} Worktrees and sites of the old bench are not here: make what you need again.")
+		touch(data)
+	return {"board": new, "bench": bench}
 
 
 def feature_ask(data):
@@ -1954,6 +2054,12 @@ class Handler(BaseHTTPRequestHandler):
 				return self.reply(200, {"fid": new_feature(feature, str(body.get("bench", "")), [str(a) for a in (body.get("apps") or ([body["app"]] if body.get("app") else [])) if a])})
 			except (LookupError, ValueError) as e:
 				return self.reply(400, {"error": str(e)})
+		if urlparse(self.path).path == "/api/move":  # the header's Change bench
+			body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")
+			try:
+				return self.reply(200, move_feature(str(body.get("fid", "")), str(body.get("bench", "")), bool(body.get("check"))))
+			except (LookupError, ValueError, OSError) as e:
+				return self.reply(409, {"error": str(e)})
 		if urlparse(self.path).path in ("/api/archive", "/api/complete"):  # the sidebar's menu: an archived or completed feature moves to its own section
 			flag = "archived" if self.path.endswith("archive") else "completed"
 			body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 10_000)) or b"{}")

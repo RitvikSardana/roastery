@@ -30,7 +30,7 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Dialog, ErrorMessage, MultiSelect, Select, TextInput } from "frappe-ui";
 
-import { postJSON } from "../data.js";
+import { benchCost, benchState, missing as lacks, postJSON, tilde } from "../data.js";
 
 const open = defineModel("open", { type: Boolean, default: false });
 const router = useRouter();
@@ -42,31 +42,19 @@ const benches = ref([]);
 const loading = ref(false);
 const error = ref("");
 
-const tilde = (path) => path.replace(/^\/Users\/[^/]+/, "~");
-const BASE = /^(develop|main|master|version-\d+)$/;
 const appOptions = computed(() => [...new Set(benches.value.flatMap((b) => b.apps))].sort().map((a) => ({ label: a, value: a })));
 
 // Every bench is listed; an app it doesn't have gets installed there. For the picked apps, the bench a new feature can
 // start on without stepping on anything comes first: no feature running there, the apps already in it with no
 // uncommitted changes, and on a base branch (a feature branch is someone's work in progress)
-const missing = (b) => apps.value.filter((a) => !b.apps.includes(a));
-const cost = (b) =>
-	(b.running.length ? 4 : 0) +
-	missing(b).length * 3 +
-	apps.value.reduce((n, a) => n + (b.git[a]?.dirty ? 2 : 0) + (b.git[a] && !BASE.test(b.git[a].branch) ? 1 : 0), 0);
+const missing = (b) => lacks(b, apps.value);
+const cost = (b) => benchCost(b, apps.value);
 const fits = computed(() => (apps.value.length ? [...benches.value].sort((x, y) => cost(x) - cost(y)) : benches.value));
 const best = computed(() => (apps.value.length && fits.value.length && cost(fits.value[0]) < 4 ? fits.value[0].path : null));
 
-function state(b) {
-	if (!apps.value.length) return b.apps.filter((a) => a !== "frappe").join(", ");
-	const each = apps.value.map((a) => {
-		const g = b.git[a];
-		return g ? `${apps.value.length > 1 ? `${a} ` : ""}on ${g.branch || "?"}${g.dirty ? " (uncommitted changes)" : ""}` : `installs ${a}`;
-	});
-	return [...each, b.running.length && `running: ${b.running.join(", ")}`].filter(Boolean).join(" · ");
-}
+const state = (b) => benchState(b, apps.value);
 const benchOptions = computed(() =>
-	fits.value.map((b) => ({ label: tilde(b.path) + (b.path === best.value ? " (Recommended)" : ""), value: b.path, description: state(b) })),
+	fits.value.map((b) => ({ label: tilde(b.path) + (b.path === best.value ? " · Suggested" : ""), value: b.path, description: state(b) })),
 );
 const note = computed(() => {
 	const b = benches.value.find((x) => x.path === bench.value);

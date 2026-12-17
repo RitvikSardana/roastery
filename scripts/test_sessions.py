@@ -493,3 +493,36 @@ def test_press_trust(monkeypatch):
 	assert board.press("/b", {}, "rm -rf") == "unknown key"
 	monkeypatch.setattr(board, "session_screen", lambda root, data: None)
 	assert board.press("/b", {}, "enter") and sent == ["Enter"]  # refused: nothing more was typed
+
+
+def test_move_to_another_bench(monkeypatch=None):
+	import subprocess, tempfile
+	home = tempfile.mkdtemp()
+	for name in ("one", "two"):
+		for d in ("sites", "apps/shop"):
+			os.makedirs(os.path.join(home, name, d))
+		open(os.path.join(home, name, "sites", "common_site_config.json"), "w").write("{}")
+	git = lambda *a: subprocess.run(["git", "-C", os.path.join(home, "one", "apps", "shop"), "-c", "user.name=t", "-c", "user.email=t@example.com", *a], capture_output=True, check=True)
+	git("init", "-q", "-b", "feat/x"); git("commit", "-q", "--allow-empty", "-m", "x")
+	old_scan, old_hub = os.environ.get("FACTORY_SCAN"), board.HUB
+	os.environ["FACTORY_SCAN"], board.HUB = home, os.path.join(home, "hub.json")
+	try:
+		one, two = os.path.join(home, "one"), os.path.join(home, "two")
+		fid = board.new_feature("Move me", one, ["shop"])
+		assert board.move_feature(fid, check=True) == {"bench": one, "apps": ["shop"], "blockers": [], "branches": [], "live": False}  # planning: free to move
+		root = next(r["board"] for r in board.hub_rows() if r["fid"] == fid)
+		with board.board(root) as data:
+			data["cards"] = [{"id": "c1", "title": "t", "column": "Building"}]
+		try:  # built on a branch that is on no remote: the code would be left behind
+			board.move_feature(fid, two)
+			raise AssertionError("moved with unpushed commits")
+		except LookupError as e:
+			assert "not pushed" in str(e), e
+		with board.board(root) as data:
+			data["cards"] = []
+		new = board.move_feature(fid, two)["board"]
+		assert new == os.path.join(two, ".factory", fid) and not os.path.exists(root) and board.bench_of(new) == two
+		assert next(r for r in board.hub_rows() if r["fid"] == fid)["project"] == two
+	finally:
+		board.HUB = old_hub
+		os.environ.pop("FACTORY_SCAN") if old_scan is None else os.environ.update(FACTORY_SCAN=old_scan)

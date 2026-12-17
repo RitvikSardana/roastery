@@ -22,7 +22,9 @@
 			<template v-if="data">
 				<Badge :label="data.state || 'planning'" :theme="STATE_THEME[data.state || 'planning']" class="flex-none capitalize" />
 				<span v-if="context" class="flex-none cursor-default whitespace-nowrap text-sm" :class="context.cls" :title="context.tip">{{ context.text }}</span>
-				<Button v-if="data.board" icon="lucide-folder" variant="ghost" size="sm" label="Copy the board folder path" :tooltip="data.board" class="flex-none" @click="copyFolder" />
+				<Dropdown v-if="data.board" :options="folderMenu" align="start">
+					<Button icon="lucide-folder" variant="ghost" size="sm" label="Folder and bench" :tooltip="data.board" class="flex-none" />
+				</Dropdown>
 				<span v-if="working.length" class="flex flex-none items-center gap-1.5 whitespace-nowrap text-sm text-ink-gray-6">
 					<span class="factory-pulse size-1.5 rounded-full bg-surface-blue-6" aria-hidden="true" />{{ working.length }} running
 				</span>
@@ -61,7 +63,9 @@
 				<!-- a phone's header has no room for it -->
 				<span v-if="isMobile && context" class="flex-none text-sm" :class="context.cls" :title="context.tip">{{ context.text }}</span>
 				<template v-if="isMobile">
-				<Button v-if="data.board" icon="lucide-folder" variant="ghost" size="sm" label="Copy the board folder path" :tooltip="data.board" class="flex-none" @click="copyFolder" />
+				<Dropdown v-if="data.board" :options="folderMenu" align="start">
+					<Button icon="lucide-folder" variant="ghost" size="sm" label="Folder and bench" :tooltip="data.board" class="flex-none" />
+				</Dropdown>
 				</template>
 				<!-- what the session is doing right now (its latest command), while it's busy: else the board's last status -->
 				<span v-if="data.now" class="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-ink-gray-7 max-sm:basis-full" role="status" :title="data.now.text">
@@ -315,6 +319,7 @@
 	<Dialog v-model:open="planOpen" size="3xl" title="Plan" :description="data?.final_plan ? 'The plan the cards come from' : 'Your plan, as you shared it'">
 		<PlanDocs :final-plan="data?.final_plan" :plan="data?.plan" />
 	</Dialog>
+	<ChangeBenchDialog v-model:open="benchOpen" :fid="fid" @done="poll.reload" />
 	<ReadyDialog v-if="data" v-model:open="readyOpen" :fid="fid" :prs="prs" :cards="data.cards" :own-app="ownApp" @done="poll.reload" />
 </template>
 
@@ -348,6 +353,7 @@ import PlanDocs from "../components/PlanDocs.vue";
 import SharePlan from "../components/SharePlan.vue";
 import PrPanel from "../components/PrPanel.vue";
 import QuestionThread from "../components/QuestionThread.vue";
+import ChangeBenchDialog from "../components/ChangeBenchDialog.vue";
 import ReadyDialog from "../components/ReadyDialog.vue";
 import VideoList from "../components/VideoList.vue";
 import StatsDialog from "../components/StatsDialog.vue";
@@ -365,6 +371,12 @@ const data = computed(() => poll.data.value);
 watchEffect(() => (pageTitle.value = data.value?.feature ? `${data.value.feature} · Roastery` : "Roastery"));
 onUnmounted(() => (pageTitle.value = "Roastery"));
 // the folder the board's files are in: the icon's tooltip shows it, a click copies it
+// the sidebar's Change bench opens it with ?bench=1
+const benchOpen = computed({ get: () => !!route.query.bench, set: (on) => router.replace({ query: on ? { bench: 1 } : {} }) });
+const folderMenu = computed(() => [
+	{ label: "Copy folder path", icon: "lucide-copy", onClick: copyFolder },
+	{ label: "Change bench…", icon: "lucide-folder-input", onClick: () => (benchOpen.value = true) },
+]);
 const copyFolder = () => navigator.clipboard.writeText(data.value.board).then(() => toast.success("Folder path copied"), () => toast.error("Could not copy the path"));
 // how full the session's context is; no percentage, the limit differs by model
 const context = computed(() => {

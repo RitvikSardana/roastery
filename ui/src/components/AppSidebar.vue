@@ -54,7 +54,7 @@
 
 <script setup>
 import { computed, inject, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import RoasteryMark from "./RoasteryMark.vue";
 import { Badge, Button, Dropdown, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection } from "frappe-ui";
 
@@ -73,8 +73,10 @@ const sections = computed(() => [
 ]);
 const closed = ref({ Archived: true });
 const flag = (f, what, on) => postJSON(`/api/${what}`, { fid: f.fid, on }).then(hub.reload);
+const router = useRouter();
 const menu = (f) => [
 	...(f.archived ? [] : [{ label: f.completed ? "Mark as not completed" : "Mark as completed", icon: f.completed ? "lucide-undo-2" : "lucide-check", onClick: () => flag(f, "complete", !f.completed) }]),
+	{ label: "Change bench…", icon: "lucide-folder-input", onClick: () => router.push({ path: `/f/${f.fid}`, query: { bench: 1 } }) },
 	{ label: f.archived ? "Unarchive" : "Archive", icon: f.archived ? "lucide-archive-restore" : "lucide-archive", onClick: () => flag(f, "archive", !f.archived) },
 ];
 const waiting = computed(() => active.value.reduce((n, f) => n + (f.needs?.length || 0), 0));
