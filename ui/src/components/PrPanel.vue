@@ -15,6 +15,7 @@
 				<div class="min-w-0 flex-1">
 					<h2 class="text-lg font-semibold leading-snug text-ink-gray-9">{{ prLabel(pr) }}</h2>
 				</div>
+				<slot name="actions" />
 				<Button v-if="pr.branch && (pr.state !== 'planned' || pr.number)" label="Preview this PR" icon-left="lucide-monitor-play" :href="`/preview/${fid}/${pr.key}`" variant="subtle" />
 				<Button v-if="pr.url" label="GitHub" icon-right="lucide-arrow-up-right" :href="pr.url" variant="subtle" />
 				<Button
@@ -27,7 +28,7 @@
 				/>
 				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
 				<!-- under the title and buttons, full width: a long title no longer squeezes the status lines -->
-				<div class="min-w-0 basis-full">
+				<div v-if="!bare" class="min-w-0 basis-full">
 					<div class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
 						<Badge v-if="!master" :label="PR_STATE[pr.state]?.label || pr.state" :theme="PR_STATE[pr.state]?.theme" />
 						<span v-else>{{ subtitle || "The orchestrator session: it answers, decides and passes work to the PRs" }}</span>
@@ -418,7 +419,8 @@ async function tick(m, n, done) {
 	emit("changed");
 }
 // the chat reads bottom up: open it at the latest message, and follow new ones
-const toBottom = (smooth) => scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+// a bare panel is a page, not a chat: it opens at its top and stays where the user scrolled
+const toBottom = (smooth) => !props.bare && scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: smooth ? "smooth" : "auto" });
 // a string, not an array: the board polls a fresh pr object, and a fresh array would count as a change every poll
 watch(
 	() => `${tab.value}|${props.pr.key}`,

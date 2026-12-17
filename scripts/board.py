@@ -1161,6 +1161,32 @@ def video_presets(data):
 	return out + [f"Show {s}" for s in screens[:6]]
 
 
+VIDEO_STAGES = ["preview", "record", "render"]  # of a recording, after the plan
+
+
+def storyboard_of(file, before=None):
+	"""A storyboard file as the board keeps it: {"storyboard": markdown, "shots": [...], "demo": {...}}. A .json file
+	holds {"shots": [{"screen", "text", "captions": [..], "seconds"}], "demo": {"summary", "text"}}; anything else is
+	markdown, kept as written. A shot that differs from the one in its place in `before` is marked updated."""
+	raw = open(file).read()[:60000]
+	if not file.endswith(".json"):
+		return {"storyboard": raw[:20000], "shots": None, "demo": None}
+	try:
+		doc = json.loads(raw)
+		shots = [{"screen": str(s["screen"])[:200], "text": str(s.get("text") or "")[:1000], "captions": [str(c)[:300] for c in s.get("captions") or []][:4], "seconds": int(s.get("seconds") or 0)} for s in doc["shots"]][:40]
+	except (ValueError, KeyError, TypeError) as e:
+		raise LookupError(f"storyboard json needs {{\"shots\": [{{\"screen\", \"text\", \"captions\", \"seconds\"}}]}}: {e}") from e
+	if not shots:
+		raise LookupError("the storyboard has no shots")
+	old = [{k: s.get(k) for k in ("screen", "text", "captions", "seconds")} for s in before or []]
+	for i, s in enumerate(shots):
+		if old and (i >= len(old) or old[i] != s):
+			s["updated"] = True
+	demo = doc.get("demo") if isinstance(doc.get("demo"), dict) else {}
+	lines = [f"{i}. **{s['screen']}** ({s['seconds']}s) {s['text']}" + "".join(f"\n   - Caption: {c}" for c in s["captions"]) for i, s in enumerate(shots, 1)]
+	return {"storyboard": "\n".join(lines), "shots": shots, "demo": {"summary": str(demo.get("summary") or "")[:200], "text": str(demo.get("text") or "")[:5000]}}
+
+
 def video_ask(root, data, text, vid):
 	"""A request the board makes of the video session for one video (Generate, Record), as a message in its chat.
 	Starts that session when none is live."""
@@ -2276,9 +2302,11 @@ class Handler(BaseHTTPRequestHandler):
 					elif item["state"] not in ("storyboard", "failed"):  # failed: the card's Retry
 						return self.reply(409, {"error": "this video has no storyboard waiting"})
 					else:
-						item.update(state="recording", step="Starting", recording_at=now())
+						item.update(state="recording", step="Starting", stage="preview", recording_at=now())
+						for s in item.get("shots") or []:
+							s.pop("updated", None)  # the user has seen the changes and approved
 						item.pop("error", None)
-						video_ask(root, data, f"Record video {item['vid']} as its storyboard says. End every step text with your guess of the time left, like 'Capturing, about 4 min left'.", item["vid"])
+						video_ask(root, data, f"Record video {item['vid']} as its storyboard says. With every step, say the stage and the minutes left for the whole video: --stage preview|record|render --left <minutes>.", item["vid"])
 					touch(data)
 					return self.reply(200, {"ok": True})
 				if m.group(2) == "pause":  # the header's Pause: the session stops the run and waits; Resume (unpause) carries it on
@@ -2534,7 +2562,7 @@ def main(argv=None):
 		"show": ["board"],
 		"serve": ["port", "board"],
 		"watch": ["board", "all", "interval", "pr", "video"],
-		"video": ["board", "id", "say", "option", "storyboard", "file", "state", "text"],
+		"video": ["board", "id", "say", "option", "storyboard", "file", "state", "text", "stage", "left", "seconds"],
 		"chat": ["board", "say", "option", "pr", "order"],
 		"hub": ["forget", "scan"],
 		"link": ["board", "label", "url"],
@@ -2769,17 +2797,26 @@ def run(a):
 					raise LookupError(f"no video {a.id!r}; videos: {', '.join(i['vid'] for i in v['items']) or 'none'}")
 				if a.state and a.state not in VIDEO_STATES:
 					raise LookupError(f"unknown state {a.state!r}; use one of {', '.join(VIDEO_STATES)}")
-				if a.storyboard:  # a markdown file: the shots in order; the user presses Record or asks for changes
-					item.update(storyboard=open(a.storyboard).read()[:20000], state="storyboard")
+				if a.storyboard:  # the shots in order (see storyboard_of); the user presses Record or asks for changes
+					item.update(storyboard_of(a.storyboard, item.get("shots")), state="storyboard")
 				if a.file:  # the finished mp4: the board keeps its own copy, one per version
 					os.makedirs(os.path.join(root, "videos"), exist_ok=True)
 					n = item.get("version", 0) + 1
 					shutil.copyfile(a.file, os.path.join(root, "videos", f"{a.id}-{n}.mp4"))
 					item.update(file=f"videos/{a.id}-{n}.mp4", version=n, state="ready", done=now())
+					if (a.seconds or "").replace(".", "", 1).isdigit():
+						item["seconds"] = round(float(a.seconds))
 				if a.state:
 					item["state"] = a.state
-				for k in ("step", "error"):
+				if a.stage and a.stage not in VIDEO_STAGES:
+					raise LookupError(f"unknown stage {a.stage!r}; use one of {', '.join(VIDEO_STAGES)}")
+				for k in ("step", "error", *(("stage", "left", "left_at") if item["state"] != "recording" else ())):
 					item.pop(k, None)
+				if item["state"] == "recording":
+					if a.stage:
+						item["stage"] = a.stage
+					if (a.left or "").isdigit():  # minutes to go for the whole video, as the session guesses
+						item.update(left=int(a.left), left_at=now())
 				if a.text and item["state"] in ("recording", "failed"):  # what it is doing now, or why it failed
 					item["step" if item["state"] == "recording" else "error"] = a.text[:500]
 					if item["state"] == "recording":
@@ -3102,7 +3139,7 @@ def run(a):
 			for e in found if who == VIDEO else []:  # the video session: its chat, and where each video stands
 				if e.pop("pr_chat", None):
 					with board(e["board"], write=False) as data:
-						e["videos"] = [{k: i.get(k) for k in ("vid", "prompt", "state", "storyboard", "file")} for i in (data.get("video") or {}).get("items", [])]
+						e["videos"] = [{k: i.get(k) for k in ("vid", "prompt", "state", "storyboard", "shots", "demo", "file")} for i in (data.get("video") or {}).get("items", [])]
 						about = {m["cid"]: m.get("video") for m in (data.get("video") or {}).get("chat", [])}
 					for msg in e.get("messages", []):
 						msg["video"] = about.get(msg["cid"])  # the video the user wrote it under

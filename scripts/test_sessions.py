@@ -526,3 +526,18 @@ def test_move_to_another_bench(monkeypatch=None):
 	finally:
 		board.HUB = old_hub
 		os.environ.pop("FACTORY_SCAN") if old_scan is None else os.environ.update(FACTORY_SCAN=old_scan)
+
+
+def test_storyboard_as_shots():
+	import tempfile
+	root = new_board("shots") if "new_board" in globals() else None
+	d = tempfile.mkdtemp()
+	shot = lambda text: {"screen": "Settings > Hours", "text": text, "captions": ["Two shifts"], "seconds": 4}
+	path = os.path.join(d, "s.json")
+	json.dump({"shots": [shot("a"), shot("b")], "demo": {"summary": "2 shifts"}}, open(path, "w"))
+	first = board.storyboard_of(path)
+	assert len(first["shots"]) == 2 and "updated" not in first["shots"][0] and first["demo"]["summary"] == "2 shifts" and "Caption: Two shifts" in first["storyboard"]
+	json.dump({"shots": [shot("a"), shot("changed"), shot("new")]}, open(path, "w"))
+	assert [s.get("updated", False) for s in board.storyboard_of(path, first["shots"])["shots"]] == [False, True, True]
+	open(os.path.join(d, "s.md"), "w").write("1. old style")
+	assert board.storyboard_of(os.path.join(d, "s.md")) == {"storyboard": "1. old style", "shots": None, "demo": None}

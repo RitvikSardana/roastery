@@ -38,7 +38,7 @@
 			<Button v-else-if="canPause" icon="lucide-pause" aria-label="Pause" variant="subtle" size="sm" :loading="pausing" tooltip="Pause: the roastery stops the run, keeps what is done, and waits for Resume" @click="pause(true)" />
 			<Button label="Stats" icon-left="lucide-chart-column" variant="subtle" size="sm" @click="statsOpen = true" />
 			<Button v-if="preview" label="Preview" icon-left="lucide-monitor-play" variant="subtle" size="sm" title="One site with every change of this feature" @click="openUrl(preview)" />
-			<Button v-if="videos.length || data.can_video" :label="videos.length ? `Videos · ${videos.length}` : 'Generate video'" icon-left="lucide-clapperboard" variant="subtle" size="sm" @click="openVideos" />
+			<Button v-if="videos.length || data.can_video" :label="videos.length ? 'Videos' : 'Generate video'" icon-left="lucide-clapperboard" variant="subtle" size="sm" @click="openVideos" />
 			<Dropdown
 				:button="{ label: parked ? `Docs · ${parked}` : 'Docs', iconLeft: 'lucide-file-text', iconRight: 'lucide-chevron-down', variant: 'subtle', size: 'sm' }"
 				:options="[...docs, ...reviewLinks, ...(data.live ? [{ label: 'Show terminal', icon: 'lucide-square-terminal', onClick: () => showTerminal() }] : [])]"
@@ -305,11 +305,11 @@
 				:all-cards="data.cards"
 				:fid="fid"
 				bare
-				subtitle="Videos of this feature. Each has its own chat."
 				@close="closeCard"
 				@changed="poll.reload"
 			>
-				<template #top><VideoList :fid="fid" :items="videos" :chat="videoChat.chat || []" :session="videoChat.session || {}" :can-video="!!data.can_video" :presets="data.video_presets || []" @changed="poll.reload" /></template>
+				<template #actions><Button label="New video" icon-left="lucide-plus" variant="solid" :disabled="!data.can_video" :tooltip="data.can_video ? '' : 'A video can be made once every card is Done'" @click="newVideo = true" /></template>
+				<template #top><VideoList v-model:creating="newVideo" :fid="fid" :items="videos" :chat="videoChat.chat || []" :session="videoChat.session || {}" :can-video="!!data.can_video" :presets="data.video_presets || []" @changed="poll.reload" /></template>
 			</PrPanel>
 			<QuestionThread v-else-if="selectedThread" :question="selectedThread" :fid="fid" :live="data.live" :idle="data.idle" :compacting="data.compacting" @close="closeCard" @changed="poll.reload" />
 		</Transition>
@@ -461,6 +461,7 @@ const openMaster = () => router.replace({ query: { chat: 1 } });
 // the feature's videos, with the chat of the session that makes them
 const videoChat = computed(() => data.value?.video || { key: "main", title: "Feature videos", chat: [], session: { live: true } });
 const videos = computed(() => data.value?.video?.items || []);
+const newVideo = ref(false);
 const openVideos = () => router.replace({ query: { video: 1 } });
 // how far up its stack a PR sits: 0 for one on the base branch
 const stackDepth = (p, n = 0) => {
