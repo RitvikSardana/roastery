@@ -2273,10 +2273,11 @@ class Handler(BaseHTTPRequestHandler):
 						file = os.path.realpath(os.path.join(root, item.get("file") or "videos/none"))
 						if file.startswith(os.path.realpath(os.path.join(root, "videos")) + os.sep) and os.path.isfile(file):
 							os.remove(file)
-					elif item["state"] != "storyboard":
+					elif item["state"] not in ("storyboard", "failed"):  # failed: the card's Retry
 						return self.reply(409, {"error": "this video has no storyboard waiting"})
 					else:
 						item.update(state="recording", step="Starting", recording_at=now())
+						item.pop("error", None)
 						video_ask(root, data, f"Record video {item['vid']} as its storyboard says. End every step text with your guess of the time left, like 'Capturing, about 4 min left'.", item["vid"])
 					touch(data)
 					return self.reply(200, {"ok": True})

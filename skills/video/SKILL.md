@@ -77,6 +77,11 @@ say a new number when a step runs over.
 8. **Tidy.** Stop every stand-in you started. Keep the newest take's `frames/` and `meta.json` (a change to the
    camera or the pace is then a re-render, not a re-shoot) and delete older takes.
 
+Never end your turn with a video left in `recording`: the board shows a spinner for as long as it is, and the user
+waits for nothing. When you stop for any reason and need the user (the machine is out of memory, you want them to
+say retry), set it `failed` with the reason: the card then shows it with a Retry button, which sends you the Record
+request again.
+
 When it cannot be done (the preview will not build, a screen is broken):
 `cli video --board $B --id vN --state failed --text "<why, in one line>"` and say the same in its thread, with what
 would unblock it.

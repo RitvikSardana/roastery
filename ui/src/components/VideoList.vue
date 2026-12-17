@@ -31,7 +31,8 @@
 
 			<p v-else-if="v.state === 'failed'" class="flex items-start gap-2 text-sm text-ink-gray-8" role="alert">
 				<span class="lucide-triangle-alert mt-0.5 size-3.5 flex-none text-ink-amber-7" aria-hidden="true" />
-				<span class="min-w-0 break-words">{{ v.error || "The recording failed. The messages below say why." }}</span>
+				<span class="min-w-0 flex-1 break-words">{{ v.error || "The recording stopped. The messages below say why." }}</span>
+				<Button label="Retry" icon-left="lucide-rotate-cw" size="sm" variant="subtle" class="flex-none" :loading="busy === v.vid" @click="act('video-record', v)" />
 			</p>
 
 			<!-- the approved shots stay one click away once recording starts -->
@@ -119,7 +120,7 @@ const STATE = {
 	storyboard: { label: "Needs your go", theme: "orange" },
 	recording: { label: "Recording", theme: "blue" },
 	ready: { label: "Ready", theme: "green" },
-	failed: { label: "Failed", theme: "red" },
+	failed: { label: "Stopped", theme: "red" },
 };
 const shown = computed(() => [...props.items].reverse());
 
