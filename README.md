@@ -159,18 +159,13 @@ Some things a rule can change:
 
 ## Install
 
-One command, in Claude Code. For Frappe apps:
+One command, in Claude Code:
 
 ```
 /plugin install roastery-frappe --marketplace RitvikSardana/roastery
 ```
 
-It installs Roastery and the Frappe skills its agents load. For any other project, install the core
-alone:
-
-```
-/plugin install roastery --marketplace RitvikSardana/roastery
-```
+It installs Roastery and the Frappe skills its agents load.
 
 ### After the install
 
@@ -232,7 +227,6 @@ Agents carry on without a skill that is missing.
 
 How the dependencies fit together:
 
-- `roastery` depends on nothing. It works alone.
 - `roastery-frappe` depends on `roastery`, `frappe-skills` and `frappe-ui`. It has no code of its own.
 - `frappe-skills` and `frappe-ui` are Frappe's own repositories, listed as plugins in this marketplace. Claude Code
   clones them from Frappe, so they update when Frappe updates them. `frappe-skills` brings all of Frappe's skills,
