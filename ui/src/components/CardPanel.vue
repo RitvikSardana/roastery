@@ -12,7 +12,7 @@
 		>
 			<header class="panel-content flex flex-none items-start gap-3 border-b border-outline-gray-1 px-5 py-4">
 				<div class="min-w-0 flex-1">
-					<h2 class="text-lg font-semibold leading-snug text-ink-gray-9">{{ card.title }}</h2>
+					<h2 class="text-lg font-semibold leading-7 text-ink-gray-9">{{ card.title }}</h2>
 					<div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
 						<span>{{ card.id }}</span>
 						<span v-if="card.level === 'light'" title="Nothing else depends on this card, so it gets the short code review and light-theme shots. A high issue makes it full.">Light</span>
@@ -22,8 +22,10 @@
 						</span>
 					</div>
 				</div>
-				<Badge :label="card.column" size="lg" class="flex-none" />
-				<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
+				<div class="flex h-7 flex-none items-center gap-3">
+					<Badge :label="card.column" size="lg" />
+					<Button icon="lucide-x" variant="ghost" label="Close" @click="emit('close')" />
+				</div>
 			</header>
 
 			<div class="relative flex min-h-0 flex-1 flex-col">
