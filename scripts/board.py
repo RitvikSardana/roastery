@@ -51,6 +51,7 @@ import base64
 import fcntl
 import concurrent.futures
 import glob
+import gzip
 import json
 import mimetypes
 import os
@@ -2492,6 +2493,10 @@ class Handler(BaseHTTPRequestHandler):
 		raw = json.dumps(payload).encode()
 		self.send_response(status)
 		self.send_header("Content-Type", "application/json")
+		# a board is polled every 2 seconds and can be half a megabyte: unpacked, one open tab fills a slow link (a tunnel, a phone)
+		if len(raw) > 1024 and "gzip" in self.headers.get("Accept-Encoding", ""):
+			raw = gzip.compress(raw, 5)
+			self.send_header("Content-Encoding", "gzip")
 		self.send_header("Content-Length", str(len(raw)))
 		self.end_headers()
 		self.wfile.write(raw)
