@@ -150,7 +150,9 @@ def frappe(state, *args, slot=None, log=True):
 
 
 def free_port():
-	taken = {load(n).get("port") for n in names()}
+	# a stopped preview gives its port back, so the numbers stay inside the few ports a tunnel forwards;
+	# a running one answers on its port, and one that is still being built holds its port here
+	taken = {s.get("port") for s in map(load, names()) if s.get("status") == "building" and alive(s.get("upid"))}
 	port = FIRST_PORT
 	while port in taken or answers(port):
 		port += 1
@@ -287,7 +289,8 @@ def up(a):
 		os.makedirs(os.path.join(sites, "assets"), exist_ok=True)
 		shutil.copy(os.path.join(bench, "sites", "apps.txt"), sites)
 		config = json.load(open(os.path.join(bench, "sites", "common_site_config.json")))
-		state["port"] = state.get("port") or free_port()
+		if not state.get("port") or not serving and answers(state["port"]):   # another preview took it while this one was stopped
+			state["port"] = free_port()
 		for k in ("live_reload", "file_watcher_port"):
 			config.pop(k, None)
 		config.update(webserver_port=state["port"], bench_id=f"preview-{name}", default_site=state["site"], background_workers=1)
